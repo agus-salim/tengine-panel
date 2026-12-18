@@ -27,7 +27,10 @@
         {{range .Sites}}
         <tr>
           <td>
-            <strong>{{.Domain}}</strong>
+            <a href="{{if .SSLEnabled}}https{{else}}http{{end}}://{{.Domain}}" target="_blank" rel="noopener noreferrer" class="font-bold flex items-center gap-2" title="Buka {{.Domain}} di tab baru">
+              <span>{{.Domain}}</span>
+              <i data-lucide="external-link" data-size="13"></i>
+            </a>
             {{if .Aliases}}<div class="text-xs text-muted">{{.Aliases}}</div>{{end}}
           </td>
           <td>
