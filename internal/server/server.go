@@ -491,20 +491,31 @@ func (s *Server) handleDatabaseAdminer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Database tidak ditemukan", http.StatusNotFound)
 		return
 	}
+	if rec.DBPass == "" {
+		http.Redirect(w, r, dbRedirectURL(rec.Domain, "error", "Password DB belum tersimpan untuk auto-login Adminer. Klik ikon gembok (Edit Password) terlebih dahulu untuk menyetel password."), http.StatusSeeOther)
+		return
+	}
 	driver := "pgsql"
 	if engine == "mariadb" {
 		driver = "server"
 	}
+	actionURL := fmt.Sprintf("/_adminer/?%s=127.0.0.1&username=%s&db=%s",
+		url.QueryEscape(driver),
+		url.QueryEscape(rec.DBUser),
+		url.QueryEscape(rec.DBName),
+	)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = fmt.Fprintf(w, `<!DOCTYPE html><html><body onload="document.forms[0].submit()">
-<form method="POST" action="/_adminer/">
+<form method="POST" action="%s">
 <input type="hidden" name="auth[driver]" value="%s" />
 <input type="hidden" name="auth[server]" value="127.0.0.1" />
 <input type="hidden" name="auth[username]" value="%s" />
 <input type="hidden" name="auth[password]" value="%s" />
 <input type="hidden" name="auth[db]" value="%s" />
+<input type="hidden" name="auth[permanent]" value="1" />
 <noscript><button type="submit">Masuk ke Adminer</button></noscript>
 </form></body></html>`,
+		html.EscapeString(actionURL),
 		html.EscapeString(driver),
 		html.EscapeString(rec.DBUser),
 		html.EscapeString(rec.DBPass),
