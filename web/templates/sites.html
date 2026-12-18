@@ -39,7 +39,12 @@
             {{if .SSLEnabled}}
               <span class="badge badge-success">HTTPS{{if .ForceHTTPS}} (Force){{end}}</span>
             {{else}}
-              <span class="badge badge-warning">HTTP</span>
+              <div class="flex items-center gap-2">
+                <span class="badge badge-warning">HTTP</span>
+                <button type="button" class="btn btn-primary btn-sm" onclick="openSSLModal('{{.Domain}}')" title="Aktifkan SSL Let's Encrypt">
+                  <i data-lucide="shield-check" data-size="13"></i> Aktifkan SSL
+                </button>
+              </div>
             {{end}}
           </td>
           <td>
@@ -160,7 +165,46 @@
   </div>
 </div>
 
+<!-- Modal Aktifkan SSL -->
+<div id="sslModal" style="display:none;position:fixed;inset:0;z-index:100;background:rgba(2,6,23,0.75);align-items:center;justify-content:center;padding:1rem">
+  <div class="card w-full max-w-md">
+    <div class="flex items-center justify-between mb-4">
+      <div class="flex items-center gap-2">
+        <i data-lucide="shield-check" data-size="18"></i>
+        <h2 class="card-title" style="margin:0">Aktifkan SSL Let's Encrypt</h2>
+      </div>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closeSSLModal()"><i data-lucide="x" data-size="15"></i></button>
+    </div>
+    <form method="POST" action="/ssl/issue" class="flex flex-col gap-4">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
+      <input type="hidden" name="redirect" value="/sites" />
+      <input type="hidden" id="ssl_domain" name="domain" />
+      <div class="text-sm">Domain: <strong id="ssl_domain_label" class="font-mono"></strong></div>
+      <div>
+        <label class="label">Email Let's Encrypt (opsional)</label>
+        <input class="input" type="email" name="email" placeholder="admin@domain.com" />
+      </div>
+      <label class="flex items-center gap-2 text-sm">
+        <input type="checkbox" name="force_https" value="1" checked /> Force Redirect HTTP &rarr; HTTPS
+      </label>
+      <div class="flex gap-2" style="justify-content:flex-end">
+        <button type="button" class="btn btn-secondary" onclick="closeSSLModal()">Batal</button>
+        <button type="submit" class="btn btn-primary">Terbitkan &amp; Pasang SSL</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <script>
+const sslModal = document.getElementById('sslModal');
+function openSSLModal(domain) {
+  document.getElementById('ssl_domain').value = domain;
+  document.getElementById('ssl_domain_label').textContent = domain;
+  sslModal.style.display = 'flex';
+}
+function closeSSLModal() { sslModal.style.display = 'none'; }
+sslModal.addEventListener('click', e => { if (e.target === sslModal) closeSSLModal(); });
+
 const siteModal = document.getElementById('siteModal');
 
 function openAddSiteModal() {

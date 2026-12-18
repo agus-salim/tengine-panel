@@ -558,11 +558,15 @@ func (s *Server) handleSSLIssue(w http.ResponseWriter, r *http.Request) {
 	domain := r.FormValue("domain")
 	email := r.FormValue("email")
 	force := r.FormValue("force_https") == "1"
+	dest := "/ssl"
+	if r.FormValue("redirect") == "/sites" {
+		dest = "/sites"
+	}
 	if _, err := s.ssl.Issue(domain, email, force); err != nil {
-		redirectMsg(w, r, "/ssl", "error", err.Error())
+		redirectMsg(w, r, dest, "error", err.Error())
 		return
 	}
-	redirectMsg(w, r, "/ssl", "flash", "Sertifikat SSL untuk "+domain+" berhasil diterbitkan & dipasang.")
+	redirectMsg(w, r, dest, "flash", "Sertifikat SSL untuk "+domain+" berhasil diterbitkan & dipasang.")
 }
 
 func (s *Server) handleSSLRenew(w http.ResponseWriter, r *http.Request) {
