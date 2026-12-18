@@ -44,3 +44,17 @@ Reset password admin kapan saja:
 ```bash
 sudo tengine-panel --reset-password "PasswordBaruYangKuat"
 ```
+
+## Login Awal (Username & Password Default)
+Saat dijalankan pertama kali (ketika database `users` masih kosong), `tengine-panel` otomatis membuat akun administrator dengan:
+- **Username:** `admin`
+- **Password:** dibuat **secara acak** (24 karakter hex) dan dicetak ke log/terminal saat startup pertama.
+
+Untuk melihat password acak tersebut jika dijalankan via `systemd`:
+```bash
+sudo journalctl -u tengine-panel -n 30 --no-pager
+```
+Segera ubah password melalui menu **Pengaturan & Audit** setelah login pertama, atau setel langsung lewat CLI:
+```bash
+sudo tengine-panel --reset-password "PasswordBaruYangKuat"
+```
