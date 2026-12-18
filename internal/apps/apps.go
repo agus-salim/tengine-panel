@@ -95,9 +95,24 @@ func detectAdminer() AppInfo {
 	}
 	if IsAdminerInstalled() {
 		info.Installed = true
-		info.Version = "latest (PHP)"
+		info.Version = readAdminerVersion()
 	}
 	return info
+}
+
+func readAdminerVersion() string {
+	if b, err := os.ReadFile("/var/www/_adminer/version.txt"); err == nil {
+		if v := strings.TrimSpace(string(b)); v != "" {
+			return v
+		}
+	}
+	if b, err := os.ReadFile("/var/www/_adminer/index.php"); err == nil {
+		re := regexp.MustCompile(`(?i)VERSION\s*=\s*['"]([0-9]+\.[0-9]+\.[0-9]+)['"]`)
+		if m := re.FindSubmatch(b); len(m) > 1 {
+			return string(m[1])
+		}
+	}
+	return "latest (PHP)"
 }
 
 func detectPHP(ver string) AppInfo {
@@ -143,12 +158,13 @@ func (m *Manager) CheckUpdates() []AppInfo {
 			}
 		case "adminer":
 			if adminerLatest != "" {
-				list[i].LatestVersion = strings.TrimPrefix(adminerLatest, "v")
-			} else {
-				list[i].LatestVersion = "latest"
+				latest := strings.TrimPrefix(adminerLatest, "v")
+				list[i].LatestVersion = latest
+				cur := verNumRe.FindString(list[i].Version)
+				if cur == "" || cur != latest {
+					list[i].HasUpdate = true
+				}
 			}
-			// Always allow updating Adminer / theme to latest
-			list[i].HasUpdate = true
 		case "nginx":
 			list[i].LatestVersion, list[i].HasUpdate = checkAptUpdate("nginx")
 		case "mariadb":
@@ -458,6 +474,10 @@ const adminerInstallScript = `set -e
 mkdir -p /var/www/_adminer
 curl -fsSL "https://www.adminer.org/latest.php" -o /var/www/_adminer/index.php
 curl -fsSL "https://raw.githubusercontent.com/oubrecht-com/Adminer-phpMyAdmin-Style/main/adminer/adminer.css" -o /var/www/_adminer/adminer.css || true
+VER="$(grep -oE "VERSION\s*=\s*['\"][0-9]+\.[0-9]+\.[0-9]+['\"]" /var/www/_adminer/index.php | head -n1 | grep -oE "[0-9]+\.[0-9]+\.[0-9]+" || true)"
+if [ -n "$VER" ]; then
+  echo "$VER" > /var/www/_adminer/version.txt
+fi
 chown -R www-data:www-data /var/www/_adminer
 
 PHP_SOCK="$(ls /run/php/php*-fpm.sock 2>/dev/null | sort -V | tail -n1 || true)"
