@@ -19,9 +19,9 @@ else
   DL_URL="https://github.com/$REPO/releases/download/$VERSION/$BIN_NAME"
 fi
 
-echo "[1/7] Memperbarui indeks paket & memasang dependensi dasar..."
+echo "[1/7] Memperbarui indeks paket & memasang dependensi dasar + Certbot..."
 apt-get update
-apt-get install -y curl tar build-essential libpcre2-dev zlib1g-dev libssl-dev ca-certificates
+apt-get install -y curl tar build-essential libpcre2-dev zlib1g-dev libssl-dev ca-certificates certbot
 
 echo "[2/7] Memasang Web Server Tengine..."
 if ! command -v tengine >/dev/null 2>&1; then
