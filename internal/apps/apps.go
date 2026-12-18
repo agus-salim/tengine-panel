@@ -262,6 +262,12 @@ fi
 
 mkdir -p /etc/tengine/sites-available /etc/tengine/sites-enabled /etc/tengine/snippets /var/log/tengine /var/www
 
+if [ -x /usr/sbin/tengine ]; then
+  ln -sf /usr/sbin/tengine /usr/local/bin/tengine
+elif [ -x /usr/sbin/nginx ]; then
+  ln -sf /usr/sbin/nginx /usr/local/bin/tengine
+fi
+
 if [ ! -f /etc/tengine/snippets/fastcgi-php.conf ]; then
   cat <<'EOF' > /etc/tengine/snippets/fastcgi-php.conf
 fastcgi_split_path_info ^(.+?\.php)(/.*)$;
@@ -275,6 +281,12 @@ fi
 
 if [ -f /etc/tengine/nginx.conf ] && ! grep -q "sites-enabled" /etc/tengine/nginx.conf; then
   sed -i '/http {/a \    include /etc/tengine/sites-enabled/*.conf;' /etc/tengine/nginx.conf
+fi
+
+if [ -d /etc/nginx/conf.d ]; then
+  echo "include /etc/tengine/sites-enabled/*.conf;" > /etc/nginx/conf.d/tengine-panel-sites.conf
+  mkdir -p /etc/nginx/snippets
+  ln -sf /etc/tengine/snippets/fastcgi-php.conf /etc/nginx/snippets/fastcgi-php.conf
 fi
 
 if [ ! -f /etc/systemd/system/tengine.service ] && [ ! -f /lib/systemd/system/tengine.service ] && [ ! -f /usr/lib/systemd/system/tengine.service ]; then
