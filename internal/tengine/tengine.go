@@ -194,8 +194,9 @@ func (m *Manager) RenderVHost(site *store.Site) string {
 		keyPath := fmt.Sprintf("/etc/letsencrypt/live/%s/privkey.pem", site.Domain)
 		b.WriteString(fmt.Sprintf(`
 server {
-    listen 443 ssl http2;
-    listen [::]:443 ssl http2;
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
     server_name %s;
     root %s;
     index index.php index.html index.htm;
@@ -383,8 +384,9 @@ server {
 }
 
 server {
-    listen 443 ssl http2;
-    listen [::]:443 ssl http2;
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
     server_name %s;
 
     ssl_certificate /etc/letsencrypt/live/%s/fullchain.pem;
