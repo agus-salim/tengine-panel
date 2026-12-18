@@ -279,8 +279,9 @@ include fastcgi_params;
 EOF
 fi
 
-if [ -f /etc/tengine/tengine.conf ] && ! grep -q "sites-enabled" /etc/tengine/tengine.conf; then
-  sed -i '/http {/a \    include /etc/tengine/sites-enabled/*.conf;' /etc/tengine/tengine.conf
+if [ -f /etc/tengine/tengine.conf ]; then
+  grep -q "^user " /etc/tengine/tengine.conf && sed -i 's/^user .*/user www-data;/' /etc/tengine/tengine.conf || sed -i '1i user www-data;' /etc/tengine/tengine.conf
+  grep -q "sites-enabled" /etc/tengine/tengine.conf || sed -i '/http {/a \    include /etc/tengine/sites-enabled/*.conf;' /etc/tengine/tengine.conf
 fi
 if [ -f /etc/tengine/nginx.conf ] && ! grep -q "sites-enabled" /etc/tengine/nginx.conf; then
   sed -i '/http {/a \    include /etc/tengine/sites-enabled/*.conf;' /etc/tengine/nginx.conf
