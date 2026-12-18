@@ -149,6 +149,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/api/files/fix-permissions", s.auth.RequireAuth(s.apiFileFixPermissions))
 	s.mux.HandleFunc("/api/files/chmod", s.auth.RequireAuth(s.apiFileChmod))
 	s.mux.HandleFunc("/api/backups/gdrive/test", s.auth.RequireAuth(s.apiGDriveTest))
+	s.mux.HandleFunc("/api/backups/gdrive/device-code", s.auth.RequireAuth(s.apiGDriveDeviceCode))
+	s.mux.HandleFunc("/api/backups/gdrive/device-poll", s.auth.RequireAuth(s.apiGDriveDevicePoll))
 }
 
 func (s *Server) baseData(r *http.Request, title, active string) map[string]any {
@@ -1056,4 +1058,57 @@ func (s *Server) apiGDriveTest(w http.ResponseWriter, r *http.Request) {
 		"message": fmt.Sprintf("Koneksi Google Drive sukses! Ditemukan %d folder.", len(folders)),
 		"folders": folders,
 	})
+}
+
+func (s *Server) apiGDriveDeviceCode(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ClientID     string `json:"client_id"`
+		ClientSecret string `json:"client_secret"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	dc, err := backup.RequestDeviceCode(req.ClientID)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	// Save ClientID & ClientSecret immediately for convenience
+	gCfg, _ := s.backup.LoadGDriveConfig()
+	gCfg.AuthMode = "oauth2"
+	gCfg.ClientID = strings.TrimSpace(req.ClientID)
+	gCfg.ClientSecret = strings.TrimSpace(req.ClientSecret)
+	_ = s.backup.SaveGDriveConfig(gCfg)
+	writeJSON(w, http.StatusOK, dc)
+}
+
+func (s *Server) apiGDriveDevicePoll(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ClientID     string `json:"client_id"`
+		ClientSecret string `json:"client_secret"`
+		DeviceCode   string `json:"device_code"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	refreshTok, pending, err := backup.PollDeviceToken(req.ClientID, req.ClientSecret, req.DeviceCode)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if pending {
+		writeJSON(w, http.StatusOK, map[string]any{"pending": true})
+		return
+	}
+	gCfg, _ := s.backup.LoadGDriveConfig()
+	gCfg.Enabled = true
+	gCfg.AuthMode = "oauth2"
+	gCfg.ClientID = strings.TrimSpace(req.ClientID)
+	gCfg.ClientSecret = strings.TrimSpace(req.ClientSecret)
+	gCfg.RefreshToken = refreshTok
+	_ = s.backup.SaveGDriveConfig(gCfg)
+	_ = s.store.SetSetting("backup_auto_gdrive", "true")
+	writeJSON(w, http.StatusOK, map[string]any{"pending": false, "connected": true, "refresh_token": refreshTok})
 }

@@ -19,12 +19,20 @@
         <input type="checkbox" name="upload_gdrive" value="1" {{if .GDrive.Enabled}}checked{{end}} />
         Unggah otomatis ke Google Drive setelah selesai
       </label>
-      <button type="submit" class="btn btn-primary">Jalankan Backup</button>
+      <button type="submit" class="btn btn-primary"><i data-lucide="hard-drive" data-size="15"></i> Jalankan Backup</button>
     </form>
   </div>
 
   <div class="card">
-    <h2 class="card-title">Konfigurasi Google Drive &amp; Jadwal Otomatis</h2>
+    <div class="flex items-center justify-between mb-3">
+      <h2 class="card-title" style="margin:0">Integrasi Google Drive &amp; Jadwal</h2>
+      {{if .GDrive.Enabled}}
+        <span class="badge badge-success">Terhubung</span>
+      {{else}}
+        <span class="badge badge-warning">Belum Aktif</span>
+      {{end}}
+    </div>
+
     <form method="POST" action="/backups/gdrive" class="flex flex-col gap-3">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
       <div class="grid grid-cols-2 gap-3">
@@ -37,32 +45,68 @@
           </select>
         </div>
         <div>
-          <label class="label">Mode Autentikasi GDrive</label>
-          <select class="select" name="auth_mode">
+          <label class="label">Mode Autentikasi</label>
+          <select class="select" id="gd_auth_mode" name="auth_mode">
+            <option value="oauth2" {{if ne .GDrive.AuthMode "service_account"}}selected{{end}}>Google Device OAuth (Confirmation Code)</option>
             <option value="service_account" {{if eq .GDrive.AuthMode "service_account"}}selected{{end}}>Service Account JSON</option>
-            <option value="oauth2" {{if eq .GDrive.AuthMode "oauth2"}}selected{{end}}>OAuth2 Refresh Token</option>
           </select>
         </div>
       </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="label">OAuth Client ID (TV / Limited Input)</label>
+          <input class="input text-xs" id="gd_client_id" name="client_id" value="{{.GDrive.ClientID}}" placeholder="xxx.apps.googleusercontent.com" />
+        </div>
+        <div>
+          <label class="label">OAuth Client Secret</label>
+          <input class="input text-xs" id="gd_client_secret" name="client_secret" value="{{.GDrive.ClientSecret}}" placeholder="GOCSPX-..." />
+        </div>
+      </div>
+
+      <div class="card" style="padding:0.85rem;background:var(--surface-2)">
+        <div class="flex items-center justify-between gap-2" style="flex-wrap:wrap">
+          <div class="text-xs font-semibold">Hubungkan Akun Google (Seperti Fastpanel)</div>
+          <button type="button" class="btn btn-primary btn-sm" onclick="generateDeviceCode()">Generate Confirmation Code</button>
+        </div>
+        <div id="deviceFlowBox" style="display:none;margin-top:0.75rem">
+          <div class="flex items-center justify-between gap-2 mb-2" style="flex-wrap:wrap">
+            <span class="text-xs text-muted">Confirmation Code:</span>
+            <a id="deviceVerifyLink" href="https://www.google.com/device" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold">
+              Link to enter confirmation code &rarr;
+            </a>
+          </div>
+          <div class="flex items-center gap-2">
+            <input id="deviceUserCode" class="input font-mono font-bold text-center" readonly style="letter-spacing:0.15em;font-size:1.05rem" />
+            <button type="button" class="btn btn-secondary btn-sm" onclick="navigator.clipboard.writeText(document.getElementById('deviceUserCode').value);showToast('Kode disalin!')">Salin</button>
+          </div>
+          <div id="devicePollStatus" class="text-xs text-muted mt-2">Menunggu Anda memilih akun dan menyetujui di Google...</div>
+        </div>
+      </div>
+
+      <input type="hidden" id="gd_refresh_token" name="refresh_token" value="{{.GDrive.RefreshToken}}" />
+
       <div>
         <label class="label">Google Drive Folder ID (opsional)</label>
-        <input class="input" name="folder_id" value="{{.GDrive.FolderID}}" placeholder="1A2B3C..." />
+        <div class="flex gap-2">
+          <input class="input" id="gd_folder_id" name="folder_id" value="{{.GDrive.FolderID}}" placeholder="Kosongkan untuk root Drive" />
+          <select id="gd_folder_picker" class="select" style="display:none;max-width:12rem" onchange="document.getElementById('gd_folder_id').value=this.value"></select>
+        </div>
       </div>
-      <div>
-        <label class="label">Service Account JSON (jika mode Service Account)</label>
-        <textarea class="textarea font-mono text-xs" name="service_account_json" rows="3" placeholder='{"type":"service_account",...}'>{{.GDrive.ServiceAccountJSON}}</textarea>
-      </div>
-      <div class="grid grid-cols-3 gap-2">
-        <input class="input text-xs" name="client_id" value="{{.GDrive.ClientID}}" placeholder="OAuth Client ID" />
-        <input class="input text-xs" name="client_secret" value="{{.GDrive.ClientSecret}}" placeholder="OAuth Client Secret" />
-        <input class="input text-xs" name="refresh_token" value="{{.GDrive.RefreshToken}}" placeholder="OAuth Refresh Token" />
-      </div>
+
+      <details>
+        <summary class="text-xs text-muted" style="cursor:pointer">Opsi Lanjutan: Service Account JSON</summary>
+        <div class="mt-2">
+          <textarea class="textarea font-mono text-xs" name="service_account_json" rows="3" placeholder='{"type":"service_account",...}'>{{.GDrive.ServiceAccountJSON}}</textarea>
+        </div>
+      </details>
+
       <label class="flex items-center gap-2 text-sm">
-        <input type="checkbox" name="enabled" value="1" {{if .GDrive.Enabled}}checked{{end}} /> Aktifkan Integrasi Google Drive
+        <input type="checkbox" id="gd_enabled" name="enabled" value="1" {{if .GDrive.Enabled}}checked{{end}} /> Aktifkan Integrasi Google Drive
       </label>
       <div class="flex gap-2">
         <button type="submit" class="btn btn-primary btn-sm">Simpan Konfigurasi</button>
-        <button type="button" class="btn btn-secondary btn-sm" onclick="testGDrive()">Tes Koneksi GDrive</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="testGDrive()">Tes Koneksi &amp; Pilih Folder</button>
       </div>
     </form>
   </div>
@@ -93,12 +137,14 @@
           <td><span class="badge badge-success">{{.Status}}</span> <span class="text-xs text-muted">{{.Message}}</span></td>
           <td class="text-xs text-muted">{{.CreatedAt.Format "2006-01-02 15:04"}}</td>
           <td class="text-right">
-            <a href="/backups/download?id={{.ID}}" class="btn btn-secondary btn-sm">Unduh</a>
-            <form method="POST" action="/backups/delete" style="display:inline" onsubmit="return confirmForm(this, 'Hapus Backup', 'Yakin ingin menghapus file backup {{.Name}}?')">
-              <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}" />
-              <input type="hidden" name="id" value="{{.ID}}" />
-              <button type="submit" class="btn btn-danger btn-sm">Hapus</button>
-            </form>
+            <div class="flex items-center gap-2" style="justify-content:flex-end">
+              <a href="/backups/download?id={{.ID}}" class="btn btn-secondary btn-sm" title="Unduh"><i data-lucide="download" data-size="14"></i></a>
+              <form method="POST" action="/backups/delete" style="display:inline" onsubmit="return confirmForm(this, 'Hapus Backup', 'Yakin ingin menghapus file backup {{.Name}}?')">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}" />
+                <input type="hidden" name="id" value="{{.ID}}" />
+                <button type="submit" class="btn btn-danger btn-sm" title="Hapus"><i data-lucide="trash-2" data-size="14"></i></button>
+              </form>
+            </div>
           </td>
         </tr>
         {{else}}
@@ -110,10 +156,61 @@
 </div>
 
 <script>
+let devicePollTimer = null;
+
+async function generateDeviceCode() {
+  const clientId = document.getElementById('gd_client_id').value.trim();
+  const clientSecret = document.getElementById('gd_client_secret').value.trim();
+  if (!clientId || !clientSecret) {
+    return showToast('Isi OAuth Client ID dan Client Secret terlebih dahulu', true);
+  }
+  try {
+    const res = await apiPost('/api/backups/gdrive/device-code', { client_id: clientId, client_secret: clientSecret });
+    document.getElementById('deviceFlowBox').style.display = 'block';
+    document.getElementById('deviceUserCode').value = res.user_code;
+    document.getElementById('deviceVerifyLink').href = res.verification_url || 'https://www.google.com/device';
+    document.getElementById('devicePollStatus').textContent = 'Klik link di sebelah kanan, masukkan kode di atas, lalu pilih akun & Setujui...';
+
+    if (devicePollTimer) clearInterval(devicePollTimer);
+    const intervalMs = Math.max(5, res.interval || 5) * 1000;
+    devicePollTimer = setInterval(async () => {
+      try {
+        const poll = await apiPost('/api/backups/gdrive/device-poll', {
+          client_id: clientId,
+          client_secret: clientSecret,
+          device_code: res.device_code
+        });
+        if (!poll.pending && poll.connected) {
+          clearInterval(devicePollTimer);
+          devicePollTimer = null;
+          document.getElementById('gd_refresh_token').value = poll.refresh_token || '';
+          document.getElementById('gd_enabled').checked = true;
+          document.getElementById('devicePollStatus').textContent = 'Berhasil terhubung ke Google Drive!';
+          showToast('Akun Google Drive berhasil dihubungkan!');
+          setTimeout(() => location.reload(), 1000);
+        }
+      } catch (err) {
+        clearInterval(devicePollTimer);
+        devicePollTimer = null;
+        document.getElementById('devicePollStatus').textContent = 'Gagal: ' + err.message;
+        showToast(err.message, true);
+      }
+    }, intervalMs);
+  } catch (e) {
+    showToast(e.message, true);
+  }
+}
+
 async function testGDrive() {
   try {
     const res = await apiPost('/api/backups/gdrive/test', {});
     showToast(res.message || 'Koneksi Google Drive berhasil!');
+    if (res.folders && res.folders.length > 0) {
+      const sel = document.getElementById('gd_folder_picker');
+      sel.innerHTML = '<option value="">-- Pilih Folder --</option>' +
+        res.folders.map(f => `<option value="${f.id}">${f.name}</option>`).join('');
+      sel.style.display = 'block';
+    }
   } catch (e) {
     showToast(e.message, true);
   }

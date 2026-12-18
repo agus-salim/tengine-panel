@@ -250,3 +250,79 @@ func UploadToDrive(cfg GDriveConfig, filePath string) (string, error) {
 	}
 	return res.ID, nil
 }
+
+type DeviceCodeResponse struct {
+	DeviceCode      string `json:"device_code"`
+	UserCode        string `json:"user_code"`
+	VerificationURL string `json:"verification_url"`
+	ExpiresIn       int    `json:"expires_in"`
+	Interval        int    `json:"interval"`
+}
+
+// RequestDeviceCode starts the Google OAuth2 Device Authorization Flow (TV & Limited-Input Devices).
+func RequestDeviceCode(clientID string) (*DeviceCodeResponse, error) {
+	clientID = strings.TrimSpace(clientID)
+	if clientID == "" {
+		return nil, errors.New("Client ID wajib diisi")
+	}
+	form := url.Values{
+		"client_id": {clientID},
+		"scope":     {"https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly"},
+	}
+	client := &http.Client{Timeout: 15 * time.Second}
+	resp, err := client.PostForm("https://oauth2.googleapis.com/device/code", form)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("gagal generate confirmation code (%d): %s", resp.StatusCode, string(body))
+	}
+	var out DeviceCodeResponse
+	if err := json.Unmarshal(body, &out); err != nil {
+		return nil, err
+	}
+	if out.Interval <= 0 {
+		out.Interval = 5
+	}
+	return &out, nil
+}
+
+// PollDeviceToken exchanges a device_code for a refresh_token once the user approves in browser.
+func PollDeviceToken(clientID, clientSecret, deviceCode string) (refreshToken string, pending bool, err error) {
+	form := url.Values{
+		"client_id":     {strings.TrimSpace(clientID)},
+		"client_secret": {strings.TrimSpace(clientSecret)},
+		"device_code":   {strings.TrimSpace(deviceCode)},
+		"grant_type":    {"urn:ietf:params:oauth:grant-type:device_code"},
+	}
+	client := &http.Client{Timeout: 15 * time.Second}
+	resp, err := client.PostForm("https://oauth2.googleapis.com/token", form)
+	if err != nil {
+		return "", false, err
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+
+	var res struct {
+		RefreshToken string `json:"refresh_token"`
+		Error        string `json:"error"`
+		ErrorDesc    string `json:"error_description"`
+	}
+	_ = json.Unmarshal(body, &res)
+
+	if resp.StatusCode >= 300 {
+		if res.Error == "authorization_pending" || res.Error == "slow_down" {
+			return "", true, nil
+		}
+		if res.ErrorDesc != "" {
+			return "", false, errors.New(res.ErrorDesc)
+		}
+		return "", false, fmt.Errorf("oauth error (%d): %s", resp.StatusCode, string(body))
+	}
+	if res.RefreshToken == "" {
+		return "", false, errors.New("refresh_token tidak diterima dari Google")
+	}
+	return res.RefreshToken, false, nil
+}
