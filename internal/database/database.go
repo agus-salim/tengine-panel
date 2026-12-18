@@ -410,7 +410,9 @@ func sanitizePostgresDump(data []byte) []byte {
 		upper := strings.ToUpper(trim)
 		if (strings.HasPrefix(upper, "ALTER ") && strings.Contains(upper, " OWNER TO ")) ||
 			strings.HasPrefix(upper, "GRANT ") ||
-			strings.HasPrefix(upper, "REVOKE ") {
+			strings.HasPrefix(upper, "REVOKE ") ||
+			strings.HasPrefix(trim, `\restrict `) ||
+			strings.HasPrefix(trim, `\unrestrict `) {
 			continue
 		}
 		out = append(out, line)
