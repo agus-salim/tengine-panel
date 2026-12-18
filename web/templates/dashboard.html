@@ -12,16 +12,14 @@
     <div class="text-xs text-muted mt-2">Load: {{.Stats.Load1}} / {{.Stats.Load5}} / {{.Stats.Load15}} ({{.Stats.CPUCores}} Core)</div>
   </div>
   <div class="card">
-    <div class="flex items-center justify-between text-xs text-muted"><span>Penggunaan RAM</span><i data-lucide="memory-stick" data-size="15"></i></div>
-    <div class="text-lg font-bold mt-2">{{.Stats.MemUsedMB}} / {{.Stats.MemTotalMB}} MB</div>
-    <div class="progress"><div class="progress-bar" style="width: {{printf "%.0f" .Stats.MemPercent}}%"></div></div>
-    <div class="text-xs text-muted mt-2">{{printf "%.1f" .Stats.MemPercent}}% terpakai</div>
+    <div class="flex items-center justify-between text-xs text-muted"><span>Statistik Situs</span><i data-lucide="globe" data-size="15"></i></div>
+    <div class="text-lg font-bold mt-2">{{.SiteTotal}} Situs</div>
+    <div class="text-xs text-muted mt-2">{{.SiteActive}} Aktif &bull; {{.SiteSSL}} HTTPS</div>
   </div>
   <div class="card">
-    <div class="flex items-center justify-between text-xs text-muted"><span>Penggunaan Disk (/)</span><i data-lucide="hard-drive" data-size="15"></i></div>
-    <div class="text-lg font-bold mt-2">{{printf "%.1f" .Stats.DiskUsedGB}} / {{printf "%.1f" .Stats.DiskTotalGB}} GB</div>
-    <div class="progress"><div class="progress-bar" style="width: {{printf "%.0f" .Stats.DiskPercent}}%"></div></div>
-    <div class="text-xs text-muted mt-2">{{printf "%.1f" .Stats.DiskPercent}}% terpakai</div>
+    <div class="flex items-center justify-between text-xs text-muted"><span>Aplikasi &amp; Service</span><i data-lucide="package" data-size="15"></i></div>
+    <div class="text-lg font-bold mt-2">{{.AppInstalled}} Terpasang</div>
+    <div class="text-xs text-muted mt-2">{{.ServiceActive}} / {{.ServiceTotal}} Service Aktif</div>
   </div>
 </div>
 

@@ -257,6 +257,36 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	data["Services"] = services
 
+	sites, _ := s.store.ListSites()
+	var siteActive, siteSSL int
+	for _, st := range sites {
+		if st.Enabled {
+			siteActive++
+		}
+		if st.SSLEnabled {
+			siteSSL++
+		}
+	}
+	data["SiteTotal"] = len(sites)
+	data["SiteActive"] = siteActive
+	data["SiteSSL"] = siteSSL
+
+	var appInstalled int
+	for _, a := range s.apps.ListApps() {
+		if a.Installed {
+			appInstalled++
+		}
+	}
+	var svcActive int
+	for _, sv := range services {
+		if sv.Active {
+			svcActive++
+		}
+	}
+	data["AppInstalled"] = appInstalled
+	data["ServiceActive"] = svcActive
+	data["ServiceTotal"] = len(services)
+
 	errLog, err := system.TailFile(filepath.Join(s.cfg.TengineLogDir, "error.log"), 100)
 	if err != nil {
 		errLog = "(Log belum tersedia: " + err.Error() + ")"
