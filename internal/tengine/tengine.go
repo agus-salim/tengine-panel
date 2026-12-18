@@ -180,6 +180,7 @@ func (m *Manager) RenderVHost(site *store.Site) string {
     server_name %s;
     root %s;
     index index.php index.html index.htm;
+    client_max_body_size 128M;
 
     access_log %s;
     error_log %s;
@@ -200,6 +201,7 @@ server {
     server_name %s;
     root %s;
     index index.php index.html index.htm;
+    client_max_body_size 128M;
 
     ssl_certificate %s;
     ssl_certificate_key %s;
@@ -312,6 +314,7 @@ server {
     listen 80;
     listen [::]:80;
     server_name %s;
+    client_max_body_size 1024M;
 
     location /.well-known/acme-challenge/ {
         root %s;
@@ -320,6 +323,8 @@ server {
     location / {
         proxy_pass %s;
         proxy_http_version 1.1;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
         proxy_set_header Host $host;
@@ -388,6 +393,7 @@ server {
     listen [::]:443 ssl;
     http2 on;
     server_name %s;
+    client_max_body_size 1024M;
 
     ssl_certificate /etc/letsencrypt/live/%s/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/%s/privkey.pem;
@@ -398,6 +404,8 @@ server {
     location / {
         proxy_pass %s;
         proxy_http_version 1.1;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
         proxy_set_header Host $host;
