@@ -74,19 +74,25 @@ document.addEventListener('DOMContentLoaded', () => {
 
 let _pendingConfirmForm = null;
 function confirmForm(form, title, message) {
-  const modal = document.getElementById('globalConfirmModal');
-  if (!modal) return true;
-  _pendingConfirmForm = form;
-  document.getElementById('gcTitle').textContent = title || 'Konfirmasi';
-  document.getElementById('gcMessage').textContent = message || 'Apakah Anda yakin ingin melanjutkan?';
-  document.getElementById('gcSubmitBtn').onclick = () => {
-    const f = _pendingConfirmForm;
-    closeGlobalConfirm();
-    if (f) f.submit();
-  };
-  modal.style.display = 'flex';
+  confirmAction(title, message, 'Ya, Lanjutkan', 'btn-danger', () => form.submit());
   return false;
 }
+
+function confirmAction(title, message, btnText, btnClass, onConfirm) {
+  const modal = document.getElementById('globalConfirmModal');
+  if (!modal) return;
+  document.getElementById('gcTitle').textContent = title || 'Konfirmasi';
+  document.getElementById('gcMessage').textContent = message || 'Apakah Anda yakin ingin melanjutkan?';
+  const btn = document.getElementById('gcSubmitBtn');
+  btn.textContent = btnText || 'Ya, Lanjutkan';
+  btn.className = 'btn ' + (btnClass || 'btn-danger');
+  btn.onclick = () => {
+    closeGlobalConfirm();
+    if (onConfirm) onConfirm();
+  };
+  modal.style.display = 'flex';
+}
+
 function closeGlobalConfirm() {
   const modal = document.getElementById('globalConfirmModal');
   if (modal) modal.style.display = 'none';

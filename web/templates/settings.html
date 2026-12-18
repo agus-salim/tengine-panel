@@ -110,15 +110,22 @@ async function checkPanelUpdate() {
   }
 }
 
-async function runPanelUpdate() {
-  if (!confirm('Unduh versi terbaru dan restart tengine-panel sekarang?')) return;
-  try {
-    const res = await apiPost('/api/panel/update', {});
-    showToast(res.message || 'Update berhasil! Me-restart panel...');
-    setTimeout(() => location.reload(), 3000);
-  } catch (e) {
-    showToast(e.message, true);
-  }
+function runPanelUpdate() {
+  confirmAction(
+    'Perbarui Tengine Panel',
+    'Unduh versi terbaru dari GitHub dan restart layanan tengine-panel sekarang?',
+    'Update Sekarang',
+    'btn-primary',
+    async () => {
+      try {
+        const res = await apiPost('/api/panel/update', {});
+        showToast(res.message || 'Update berhasil! Me-restart panel...');
+        setTimeout(() => location.reload(), 3000);
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    }
+  );
 }
 </script>
 
