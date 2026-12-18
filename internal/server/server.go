@@ -1069,16 +1069,22 @@ func (s *Server) apiGDriveDeviceCode(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	dc, err := backup.RequestDeviceCode(req.ClientID)
+	gCfg, _ := s.backup.LoadGDriveConfig()
+	cid, csec := backup.ResolveOAuthClient(req.ClientID, req.ClientSecret)
+	if cid == "" {
+		cid = gCfg.ClientID
+	}
+	if csec == "" {
+		csec = gCfg.ClientSecret
+	}
+	dc, err := backup.RequestDeviceCode(cid)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	// Save ClientID & ClientSecret immediately for convenience
-	gCfg, _ := s.backup.LoadGDriveConfig()
 	gCfg.AuthMode = "oauth2"
-	gCfg.ClientID = strings.TrimSpace(req.ClientID)
-	gCfg.ClientSecret = strings.TrimSpace(req.ClientSecret)
+	gCfg.ClientID = cid
+	gCfg.ClientSecret = csec
 	_ = s.backup.SaveGDriveConfig(gCfg)
 	writeJSON(w, http.StatusOK, dc)
 }
@@ -1093,7 +1099,15 @@ func (s *Server) apiGDriveDevicePoll(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	refreshTok, pending, err := backup.PollDeviceToken(req.ClientID, req.ClientSecret, req.DeviceCode)
+	gCfg, _ := s.backup.LoadGDriveConfig()
+	cid, csec := backup.ResolveOAuthClient(req.ClientID, req.ClientSecret)
+	if cid == "" {
+		cid = gCfg.ClientID
+	}
+	if csec == "" {
+		csec = gCfg.ClientSecret
+	}
+	refreshTok, pending, err := backup.PollDeviceToken(cid, csec, req.DeviceCode)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
@@ -1102,11 +1116,10 @@ func (s *Server) apiGDriveDevicePoll(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"pending": true})
 		return
 	}
-	gCfg, _ := s.backup.LoadGDriveConfig()
 	gCfg.Enabled = true
 	gCfg.AuthMode = "oauth2"
-	gCfg.ClientID = strings.TrimSpace(req.ClientID)
-	gCfg.ClientSecret = strings.TrimSpace(req.ClientSecret)
+	gCfg.ClientID = cid
+	gCfg.ClientSecret = csec
 	gCfg.RefreshToken = refreshTok
 	_ = s.backup.SaveGDriveConfig(gCfg)
 	_ = s.store.SetSetting("backup_auto_gdrive", "true")

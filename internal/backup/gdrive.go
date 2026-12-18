@@ -50,7 +50,8 @@ func getAccessToken(cfg GDriveConfig) (string, error) {
 	case "service_account":
 		return tokenFromServiceAccount(cfg.ServiceAccountJSON)
 	case "oauth2":
-		return tokenFromRefresh(cfg.ClientID, cfg.ClientSecret, cfg.RefreshToken)
+		cid, csec := ResolveOAuthClient(cfg.ClientID, cfg.ClientSecret)
+		return tokenFromRefresh(cid, csec, cfg.RefreshToken)
 	default:
 		return "", errors.New("mode autentikasi Google Drive tidak valid")
 	}
@@ -259,11 +260,24 @@ type DeviceCodeResponse struct {
 	Interval        int    `json:"interval"`
 }
 
+// ResolveOAuthClient returns explicit client credentials or falls back to environment variables.
+func ResolveOAuthClient(clientID, clientSecret string) (string, string) {
+	id := strings.TrimSpace(clientID)
+	sec := strings.TrimSpace(clientSecret)
+	if id == "" {
+		id = strings.TrimSpace(os.Getenv("TENGINE_GDRIVE_CLIENT_ID"))
+	}
+	if sec == "" {
+		sec = strings.TrimSpace(os.Getenv("TENGINE_GDRIVE_CLIENT_SECRET"))
+	}
+	return id, sec
+}
+
 // RequestDeviceCode starts the Google OAuth2 Device Authorization Flow (TV & Limited-Input Devices).
 func RequestDeviceCode(clientID string) (*DeviceCodeResponse, error) {
-	clientID = strings.TrimSpace(clientID)
+	clientID, _ = ResolveOAuthClient(clientID, "")
 	if clientID == "" {
-		return nil, errors.New("Client ID wajib diisi")
+		return nil, errors.New("OAuth Client ID wajib diisi (buka Pengaturan Kredensial OAuth atau setel env TENGINE_GDRIVE_CLIENT_ID)")
 	}
 	form := url.Values{
 		"client_id": {clientID},
@@ -291,9 +305,10 @@ func RequestDeviceCode(clientID string) (*DeviceCodeResponse, error) {
 
 // PollDeviceToken exchanges a device_code for a refresh_token once the user approves in browser.
 func PollDeviceToken(clientID, clientSecret, deviceCode string) (refreshToken string, pending bool, err error) {
+	clientID, clientSecret = ResolveOAuthClient(clientID, clientSecret)
 	form := url.Values{
-		"client_id":     {strings.TrimSpace(clientID)},
-		"client_secret": {strings.TrimSpace(clientSecret)},
+		"client_id":     {clientID},
+		"client_secret": {clientSecret},
 		"device_code":   {strings.TrimSpace(deviceCode)},
 		"grant_type":    {"urn:ietf:params:oauth:grant-type:device_code"},
 	}

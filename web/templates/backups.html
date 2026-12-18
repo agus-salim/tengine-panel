@@ -53,27 +53,16 @@
         </div>
       </div>
 
-      <div class="grid grid-cols-2 gap-2">
-        <div>
-          <label class="label">OAuth Client ID (TV / Limited Input)</label>
-          <input class="input text-xs" id="gd_client_id" name="client_id" value="{{.GDrive.ClientID}}" placeholder="xxx.apps.googleusercontent.com" />
-        </div>
-        <div>
-          <label class="label">OAuth Client Secret</label>
-          <input class="input text-xs" id="gd_client_secret" name="client_secret" value="{{.GDrive.ClientSecret}}" placeholder="GOCSPX-..." />
-        </div>
-      </div>
-
       <div class="card" style="padding:0.85rem;background:var(--surface-2)">
         <div class="flex items-center justify-between gap-2" style="flex-wrap:wrap">
-          <div class="text-xs font-semibold">Hubungkan Akun Google (Seperti Fastpanel)</div>
+          <div class="text-xs font-semibold">Hubungkan Akun Google Drive</div>
           <button type="button" class="btn btn-primary btn-sm" onclick="generateDeviceCode()">Generate Confirmation Code</button>
         </div>
         <div id="deviceFlowBox" style="display:none;margin-top:0.75rem">
           <div class="flex items-center justify-between gap-2 mb-2" style="flex-wrap:wrap">
             <span class="text-xs text-muted">Confirmation Code:</span>
             <a id="deviceVerifyLink" href="https://www.google.com/device" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold">
-              Link to enter confirmation code &rarr;
+              Link untuk memasukkan kode konfirmasi &rarr;
             </a>
           </div>
           <div class="flex items-center gap-2">
@@ -95,9 +84,22 @@
       </div>
 
       <details>
-        <summary class="text-xs text-muted" style="cursor:pointer">Opsi Lanjutan: Service Account JSON</summary>
-        <div class="mt-2">
-          <textarea class="textarea font-mono text-xs" name="service_account_json" rows="3" placeholder='{"type":"service_account",...}'>{{.GDrive.ServiceAccountJSON}}</textarea>
+        <summary class="text-xs text-muted" style="cursor:pointer">Pengaturan Kredensial OAuth / Service Account</summary>
+        <div class="flex flex-col gap-2 mt-2">
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="label">OAuth Client ID (TV / Limited Input)</label>
+              <input class="input text-xs" id="gd_client_id" name="client_id" value="{{.GDrive.ClientID}}" placeholder="xxx.apps.googleusercontent.com" />
+            </div>
+            <div>
+              <label class="label">OAuth Client Secret</label>
+              <input class="input text-xs" id="gd_client_secret" name="client_secret" value="{{.GDrive.ClientSecret}}" placeholder="GOCSPX-..." />
+            </div>
+          </div>
+          <div>
+            <label class="label">Service Account JSON (jika mode Service Account)</label>
+            <textarea class="textarea font-mono text-xs" name="service_account_json" rows="3" placeholder='{"type":"service_account",...}'>{{.GDrive.ServiceAccountJSON}}</textarea>
+          </div>
         </div>
       </details>
 
@@ -161,9 +163,6 @@ let devicePollTimer = null;
 async function generateDeviceCode() {
   const clientId = document.getElementById('gd_client_id').value.trim();
   const clientSecret = document.getElementById('gd_client_secret').value.trim();
-  if (!clientId || !clientSecret) {
-    return showToast('Isi OAuth Client ID dan Client Secret terlebih dahulu', true);
-  }
   try {
     const res = await apiPost('/api/backups/gdrive/device-code', { client_id: clientId, client_secret: clientSecret });
     document.getElementById('deviceFlowBox').style.display = 'block';
