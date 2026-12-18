@@ -346,6 +346,7 @@ systemctl restart tengine
 const adminerInstallScript = `set -e
 mkdir -p /var/www/_adminer
 curl -fsSL "https://www.adminer.org/latest.php" -o /var/www/_adminer/index.php
+curl -fsSL "https://raw.githubusercontent.com/oubrecht-com/Adminer-phpMyAdmin-Style/main/adminer/adminer.css" -o /var/www/_adminer/adminer.css || true
 chown -R www-data:www-data /var/www/_adminer
 
 PHP_SOCK="$(ls /run/php/php*-fpm.sock 2>/dev/null | sort -V | tail -n1 || true)"

@@ -17,11 +17,16 @@
       <button class="btn btn-secondary btn-sm" onclick="fixPerms()" title="Setel kepemilikan www-data & permission 755/644">Fix Permission</button>
       <button class="btn btn-secondary btn-sm" onclick="createItem('dir')">+ Folder</button>
       <button class="btn btn-secondary btn-sm" onclick="createItem('file')">+ File</button>
-      <form method="POST" action="/files/upload" enctype="multipart/form-data" class="flex items-center gap-2">
+      <form method="POST" action="/files/upload" enctype="multipart/form-data" class="flex items-center gap-2" style="flex-wrap:wrap">
         <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
         <input type="hidden" name="dir" value="{{.CurrentPath}}" />
-        <input type="file" name="file" multiple required class="text-xs" />
-        <button type="submit" class="btn btn-primary btn-sm">Upload</button>
+        <label class="btn btn-secondary btn-sm" style="margin:0">
+          <i data-lucide="file-text" data-size="14"></i>
+          <span id="chosenFileName">Pilih File</span>
+          <input type="file" name="file" multiple required style="display:none"
+                 onchange="document.getElementById('chosenFileName').textContent = this.files.length > 1 ? this.files.length + ' file dipilih' : (this.files[0]?.name || 'Pilih File')" />
+        </label>
+        <button type="submit" class="btn btn-primary btn-sm"><i data-lucide="upload" data-size="14"></i> Upload</button>
       </form>
     </div>
   </div>
