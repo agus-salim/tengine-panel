@@ -1,7 +1,6 @@
 package updater
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -21,9 +20,15 @@ type ReleaseInfo struct {
 	DownloadURL    string `json:"download_url"`
 }
 
+// CheckLatest resolves the latest release tag via GitHub's web redirect (avoiding api.github.com rate limits).
 func CheckLatest(currentVersion string) (*ReleaseInfo, error) {
-	client := &http.Client{Timeout: 10 * time.Second}
-	req, _ := http.NewRequest(http.MethodGet, fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", repo), nil)
+	client := &http.Client{
+		Timeout: 10 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	req, _ := http.NewRequest(http.MethodGet, fmt.Sprintf("https://github.com/%s/releases/latest", repo), nil)
 	req.Header.Set("User-Agent", "tengine-panel-updater")
 
 	resp, err := client.Do(req)
@@ -32,20 +37,17 @@ func CheckLatest(currentVersion string) (*ReleaseInfo, error) {
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode >= 300 {
+	loc := resp.Header.Get("Location")
+	if loc == "" || !strings.Contains(loc, "/releases/tag/") {
 		return nil, fmt.Errorf("gagal memeriksa rilis GitHub (HTTP %d)", resp.StatusCode)
 	}
-	var rel struct {
-		TagName string `json:"tag_name"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&rel); err != nil {
-		return nil, err
-	}
 
-	latest := strings.TrimPrefix(rel.TagName, "v")
+	parts := strings.Split(loc, "/releases/tag/")
+	tagName := strings.TrimSpace(parts[len(parts)-1])
+	latest := strings.TrimPrefix(tagName, "v")
 	cur := strings.TrimPrefix(currentVersion, "v")
 	binName := fmt.Sprintf("tengine-panel-%s-%s", runtime.GOOS, runtime.GOARCH)
-	dlURL := fmt.Sprintf("https://github.com/%s/releases/download/%s/%s", repo, rel.TagName, binName)
+	dlURL := fmt.Sprintf("https://github.com/%s/releases/download/%s/%s", repo, tagName, binName)
 
 	return &ReleaseInfo{
 		CurrentVersion: cur,
