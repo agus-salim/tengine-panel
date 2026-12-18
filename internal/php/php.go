@@ -54,6 +54,11 @@ func DetectVersions() []VersionInfo {
 		if _, err := os.Stat(fpmDir); err != nil {
 			continue
 		}
+		if _, err := os.Stat("/usr/sbin/php-fpm" + ver); err != nil {
+			if _, lErr := exec.LookPath("php" + ver); lErr != nil {
+				continue
+			}
+		}
 		svc := fmt.Sprintf("php%s-fpm", ver)
 		st := system.CheckService(svc)
 		iniPath := filepath.Join(fpmDir, "php.ini")

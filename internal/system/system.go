@@ -33,6 +33,8 @@ var AllowedServices = map[string]bool{
 	"php8.2-fpm": true,
 	"php8.3-fpm": true,
 	"php8.4-fpm": true,
+	"php8.5-fpm": true,
+	"php8.6-fpm": true,
 }
 
 type Stats struct {

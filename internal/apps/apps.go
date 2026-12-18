@@ -64,6 +64,8 @@ func (m *Manager) ListApps() []AppInfo {
 		detectPHP("8.2"),
 		detectPHP("8.3"),
 		detectPHP("8.4"),
+		detectPHP("8.5"),
+		detectPHP("8.6"),
 	}
 }
 
@@ -170,7 +172,7 @@ func (m *Manager) CheckUpdates() []AppInfo {
 			list[i].LatestVersion, list[i].HasUpdate = checkAptUpdate(detectPostgresMajorPkg())
 		case "certbot":
 			list[i].LatestVersion, list[i].HasUpdate = checkAptUpdate("certbot")
-		case "php8.1", "php8.2", "php8.3", "php8.4":
+		case "php8.1", "php8.2", "php8.3", "php8.4", "php8.5", "php8.6":
 			list[i].LatestVersion, list[i].HasUpdate = checkAptUpdate(list[i].ID + "-fpm")
 		}
 	}
@@ -308,7 +310,7 @@ func buildScript(appID, action string) (string, error) {
 			return fmt.Sprintf("apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install --only-upgrade -y %s %s && systemctl restart postgresql", pgPkg, strings.Replace(pgPkg, "postgresql-", "postgresql-client-", 1)), nil
 		case "certbot":
 			return "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install --only-upgrade -y certbot", nil
-		case "php8.1", "php8.2", "php8.3", "php8.4":
+		case "php8.1", "php8.2", "php8.3", "php8.4", "php8.5", "php8.6":
 			return fmt.Sprintf("apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install --only-upgrade -y '%[1]s*' && systemctl restart %[1]s-fpm", appID), nil
 		default:
 			return "", errors.New("aplikasi tidak dikenal")
@@ -327,8 +329,9 @@ func buildScript(appID, action string) (string, error) {
 			return "apt-get remove -y certbot && apt-get autoremove -y", nil
 		case "adminer":
 			return "rm -rf /var/www/_adminer /etc/tengine/sites-enabled/_adminer.conf /etc/tengine/sites-available/_adminer.conf && systemctl reload tengine || true", nil
-		case "php8.1", "php8.2", "php8.3", "php8.4":
-			return fmt.Sprintf("apt-get remove -y '%s*' && apt-get autoremove -y", appID), nil
+		case "php8.1", "php8.2", "php8.3", "php8.4", "php8.5", "php8.6":
+			ver := strings.TrimPrefix(appID, "php")
+			return fmt.Sprintf("systemctl disable --now %[1]s-fpm || true; DEBIAN_FRONTEND=noninteractive apt-get purge -y '%[1]s*' && rm -rf /etc/php/%[2]s && apt-get autoremove -y", appID, ver), nil
 		default:
 			return "", errors.New("aplikasi tidak dikenal")
 		}
@@ -346,7 +349,7 @@ func buildScript(appID, action string) (string, error) {
 		return "apt-get update && apt-get install -y certbot", nil
 	case "adminer":
 		return adminerInstallScript, nil
-	case "php8.1", "php8.2", "php8.3", "php8.4":
+	case "php8.1", "php8.2", "php8.3", "php8.4", "php8.5", "php8.6":
 		return phpInstallScript(appID), nil
 	default:
 		return "", errors.New("aplikasi tidak dikenal")
