@@ -281,7 +281,7 @@ func RequestDeviceCode(clientID string) (*DeviceCodeResponse, error) {
 	}
 	form := url.Values{
 		"client_id": {clientID},
-		"scope":     {"https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly"},
+		"scope":     {"https://www.googleapis.com/auth/drive.file"},
 	}
 	client := &http.Client{Timeout: 15 * time.Second}
 	resp, err := client.PostForm("https://oauth2.googleapis.com/device/code", form)

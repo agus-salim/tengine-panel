@@ -15,7 +15,7 @@ import (
 	"github.com/agus-salim/tengine-panel/internal/updater"
 )
 
-var version = "1.3.1"
+var version = "1.3.2"
 
 func main() {
 	cfgPath := flag.String("config", "/etc/tengine-panel/config.json", "Path to config JSON")
