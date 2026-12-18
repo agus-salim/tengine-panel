@@ -294,3 +294,29 @@ func TailFile(path string, lines int) (string, error) {
 	}
 	return strings.Join(all, "\n"), nil
 }
+
+// GetTimezone returns the active IANA timezone name.
+func GetTimezone() string {
+	if data, err := os.ReadFile("/etc/timezone"); err == nil {
+		if tz := strings.TrimSpace(string(data)); tz != "" {
+			return tz
+		}
+	}
+	return time.Local.String()
+}
+
+// SetTimezone validates an IANA timezone, applies it to Go's time.Local, and updates OS timedatectl.
+func SetTimezone(tz string) error {
+	tz = strings.TrimSpace(tz)
+	if tz == "" {
+		return errors.New("zona waktu tidak boleh kosong")
+	}
+	loc, err := time.LoadLocation(tz)
+	if err != nil {
+		return fmt.Errorf("zona waktu tidak valid: %w", err)
+	}
+	time.Local = loc
+	_ = os.Setenv("TZ", tz)
+	_, _ = RunCommand(5*time.Second, "timedatectl", "set-timezone", tz)
+	return nil
+}

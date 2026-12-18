@@ -114,7 +114,7 @@
           </td>
           <td class="text-xs">{{if .IsDir}}-{{else}}{{.Size}} B{{end}}</td>
           <td class="font-mono text-xs">{{.Mode}}</td>
-          <td class="text-xs text-muted">{{.ModTime.Format "2006-01-02 15:04"}}</td>
+          <td class="text-xs text-muted">{{.ModTime.Local.Format "2006-01-02 15:04"}}</td>
           <td class="text-right">
             <div class="flex items-center gap-2" style="justify-content:flex-end">
               {{if not .IsDir}}

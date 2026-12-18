@@ -134,6 +134,7 @@ func (s *Server) routes() {
 
 	s.mux.HandleFunc("/settings", s.auth.RequireAuth(s.handleSettings))
 	s.mux.HandleFunc("/settings/password", s.auth.RequireAuth(s.handleChangePassword))
+	s.mux.HandleFunc("/settings/timezone", s.auth.RequireAuth(s.handleSettingsTimezone))
 	s.mux.HandleFunc("/settings/panel-domain", s.auth.RequireAuth(s.handlePanelDomain))
 	s.mux.HandleFunc("/api/panel/check-update", s.auth.RequireAuth(s.apiCheckUpdate))
 	s.mux.HandleFunc("/api/panel/update", s.auth.RequireAuth(s.apiSelfUpdate))
@@ -826,12 +827,34 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	panelDomain, _ := s.store.GetSetting("panel_domain")
 	panelEmail, _ := s.store.GetSetting("panel_email")
 	panelSSL, _ := s.store.GetSetting("panel_ssl")
+	tz, _ := s.store.GetSetting("timezone")
+	if tz == "" {
+		tz = system.GetTimezone()
+	}
 	data["AuditLogs"] = logs
 	data["PanelDomain"] = panelDomain
 	data["PanelEmail"] = panelEmail
 	data["PanelSSL"] = panelSSL == "1"
+	data["Timezone"] = tz
+	data["NowTime"] = time.Now().Format("2006-01-02 15:04:05 MST")
 	data["Version"] = s.version
 	s.render(w, "settings.html", data)
+}
+
+func (s *Server) handleSettingsTimezone(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Redirect(w, r, "/settings", http.StatusSeeOther)
+		return
+	}
+	tz := strings.TrimSpace(r.FormValue("timezone"))
+	if err := system.SetTimezone(tz); err != nil {
+		redirectMsg(w, r, "/settings", "error", err.Error())
+		return
+	}
+	_ = s.store.SetSetting("timezone", tz)
+	sess := s.auth.GetSession(r)
+	s.store.AddAuditLog(sess.Username, "timezone", tz, "ok", auth.ClientIP(r))
+	redirectMsg(w, r, "/settings", "flash", "Zona waktu berhasil diubah ke "+tz+" ("+time.Now().Format("15:04:05 MST")+").")
 }
 
 func (s *Server) handlePanelDomain(w http.ResponseWriter, r *http.Request) {

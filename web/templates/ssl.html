@@ -63,7 +63,7 @@
               {{end}}
             </td>
             <td class="text-xs text-muted">{{if .Issuer}}{{.Issuer}}{{else}}-{{end}}</td>
-            <td class="text-xs">{{if .Installed}}{{.ExpiresAt.Format "2006-01-02"}}{{else}}-{{end}}</td>
+            <td class="text-xs">{{if .Installed}}{{.ExpiresAt.Local.Format "2006-01-02"}}{{else}}-{{end}}</td>
             <td class="text-right">
               {{if .Installed}}
               <form method="POST" action="/ssl/revoke" style="display:inline" onsubmit="return confirmForm(this, 'Cabut Sertifikat SSL', 'Yakin ingin mencabut sertifikat SSL untuk {{.Domain}}?')">

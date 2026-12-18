@@ -43,8 +43,33 @@
   </div>
 </div>
 
-<div class="grid grid-cols-1 gap-6">
-  <div class="card max-w-md">
+<div class="grid grid-cols-2 gap-6 mb-6">
+  <div class="card">
+    <h2 class="card-title">Zona Waktu Server (Timezone)</h2>
+    <p class="text-xs text-muted mb-3">Waktu saat ini: <strong class="font-mono">{{.NowTime}}</strong></p>
+    <form method="POST" action="/settings/timezone" class="flex flex-col gap-3">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
+      <div>
+        <label class="label">Pilih Zona Waktu</label>
+        <select class="select" name="timezone">
+          <option value="Asia/Jakarta" {{if eq .Timezone "Asia/Jakarta"}}selected{{end}}>Asia/Jakarta (WIB / UTC+7)</option>
+          <option value="Asia/Makassar" {{if eq .Timezone "Asia/Makassar"}}selected{{end}}>Asia/Makassar (WITA / UTC+8)</option>
+          <option value="Asia/Jayapura" {{if eq .Timezone "Asia/Jayapura"}}selected{{end}}>Asia/Jayapura (WIT / UTC+9)</option>
+          <option value="Asia/Singapore" {{if eq .Timezone "Asia/Singapore"}}selected{{end}}>Asia/Singapore (UTC+8)</option>
+          <option value="Asia/Kuala_Lumpur" {{if eq .Timezone "Asia/Kuala_Lumpur"}}selected{{end}}>Asia/Kuala_Lumpur (UTC+8)</option>
+          <option value="Asia/Tokyo" {{if eq .Timezone "Asia/Tokyo"}}selected{{end}}>Asia/Tokyo (UTC+9)</option>
+          <option value="Europe/London" {{if eq .Timezone "Europe/London"}}selected{{end}}>Europe/London (UTC+0/+1)</option>
+          <option value="America/New_York" {{if eq .Timezone "America/New_York"}}selected{{end}}>America/New_York (UTC-5/-4)</option>
+          <option value="UTC" {{if eq .Timezone "UTC"}}selected{{end}}>UTC</option>
+        </select>
+      </div>
+      <div>
+        <button type="submit" class="btn btn-primary">Simpan Zona Waktu</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
     <h2 class="card-title">Ubah Password Admin Panel</h2>
     <form method="POST" action="/settings/password" class="flex flex-col gap-4">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
@@ -55,6 +80,9 @@
       <button type="submit" class="btn btn-primary">Perbarui Password</button>
     </form>
   </div>
+</div>
+
+<div class="grid grid-cols-1 gap-6">
 
   <div class="card">
     <h2 class="card-title">Log Audit Keamanan</h2>
@@ -73,7 +101,7 @@
         <tbody>
           {{range .AuditLogs}}
           <tr>
-            <td class="text-xs text-muted">{{.CreatedAt.Format "2006-01-02 15:04:05"}}</td>
+            <td class="text-xs text-muted">{{.CreatedAt.Local.Format "2006-01-02 15:04:05"}}</td>
             <td class="font-semibold">{{.Username}}</td>
             <td class="font-mono text-xs">{{.Action}}</td>
             <td class="font-mono text-xs">{{.Target}}</td>

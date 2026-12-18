@@ -12,10 +12,11 @@ import (
 	"github.com/agus-salim/tengine-panel/internal/config"
 	"github.com/agus-salim/tengine-panel/internal/server"
 	"github.com/agus-salim/tengine-panel/internal/store"
+	"github.com/agus-salim/tengine-panel/internal/system"
 	"github.com/agus-salim/tengine-panel/internal/updater"
 )
 
-var version = "1.3.17"
+var version = "1.3.18"
 
 func main() {
 	cfgPath := flag.String("config", "/etc/tengine-panel/config.json", "Path to config JSON")
@@ -55,6 +56,10 @@ func main() {
 		log.Fatalf("gagal membuka database SQLite (%s): %v", cfg.DBPath, err)
 	}
 	defer st.Close()
+
+	if tz, err := st.GetSetting("timezone"); err == nil && tz != "" {
+		_ = system.SetTimezone(tz)
+	}
 
 	srv, err := server.New(cfg, st, version)
 	if err != nil {

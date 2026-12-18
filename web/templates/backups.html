@@ -138,7 +138,7 @@
           <td class="text-xs">{{.SizeBytes}} B</td>
           <td class="font-mono text-xs">{{if .GDriveID}}{{.GDriveID}}{{else}}-{{end}}</td>
           <td><span class="badge badge-success">{{.Status}}</span> <span class="text-xs text-muted">{{.Message}}</span></td>
-          <td class="text-xs text-muted">{{.CreatedAt.Format "2006-01-02 15:04"}}</td>
+          <td class="text-xs text-muted">{{.CreatedAt.Local.Format "2006-01-02 15:04"}}</td>
           <td class="text-right">
             <div class="flex items-center gap-2" style="justify-content:flex-end">
               <a href="/backups/download?id={{.ID}}" class="btn btn-secondary btn-sm" title="Unduh"><i data-lucide="download" data-size="14"></i></a>
