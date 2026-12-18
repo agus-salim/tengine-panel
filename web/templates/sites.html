@@ -117,7 +117,7 @@
       </div>
       <div>
         <label class="label">Tipe Situs</label>
-        <select class="select" id="f_site_type" name="site_type">
+        <select class="select" id="f_site_type" name="site_type" onchange="handleSiteTypeChange()">
           <option value="php">PHP (PHP-FPM)</option>
           <option value="static">Static HTML</option>
           <option value="spa">SPA (React/Vue/Vite)</option>
@@ -150,6 +150,7 @@
       <div style="grid-column: span 2">
         <label class="label">Document Root (opsional)</label>
         <input class="input" id="f_root_path" name="root_path" placeholder="/var/www/domain/public" />
+        <div class="text-xs text-muted mt-2">Owner (User:Group): <span class="badge badge-secondary font-mono">www-data:www-data</span></div>
       </div>
       <div style="grid-column: span 2">
         <label class="label">Custom Rules Tengine / Nginx (opsional, pengganti .htaccess)</label>
@@ -210,6 +211,14 @@ sslModal.addEventListener('click', e => { if (e.target === sslModal) closeSSLMod
 
 const siteModal = document.getElementById('siteModal');
 
+function handleSiteTypeChange() {
+  const st = document.getElementById('f_site_type').value;
+  const pp = document.getElementById('f_proxy_pass');
+  if (st === 'proxy' && !pp.value.trim()) {
+    pp.value = 'http://127.0.0.1:3000';
+  }
+}
+
 function openAddSiteModal() {
   document.getElementById('siteModalTitle').textContent = 'Tambah Situs Baru';
   const dom = document.getElementById('f_domain');
@@ -237,6 +246,7 @@ function openEditSiteModal(btn) {
   document.getElementById('f_php_version').value = d.phpVersion || '';
   document.getElementById('f_rewrite_mode').value = d.rewriteMode || 'default';
   document.getElementById('f_proxy_pass').value = d.proxyPass || '';
+  handleSiteTypeChange();
   document.getElementById('f_root_path').value = d.rootPath || '';
   document.getElementById('f_custom_rules').value = d.customRules || '';
   document.getElementById('f_enabled').checked = (d.enabled === 'true');
