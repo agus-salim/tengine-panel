@@ -107,7 +107,8 @@ func readOSRelease() string {
 	for _, line := range strings.Split(string(data), "\n") {
 		if strings.HasPrefix(line, "PRETTY_NAME=") {
 			val := strings.TrimPrefix(line, "PRETTY_NAME=")
-			return strings.Trim(val, `"'`)
+			val = strings.Trim(val, `"'`)
+			return strings.ReplaceAll(val, " GNU/Linux", "")
 		}
 	}
 	return "Debian/Ubuntu Linux"
