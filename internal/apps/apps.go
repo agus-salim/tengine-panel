@@ -5,20 +5,24 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
 )
 
 type AppInfo struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Category    string `json:"category"` // webserver, database, php, ssl
-	Description string `json:"description"`
-	Installed   bool   `json:"installed"`
-	Version     string `json:"version"`
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Category      string `json:"category"` // webserver, database, php, ssl
+	Description   string `json:"description"`
+	Installed     bool   `json:"installed"`
+	Version       string `json:"version"`
+	LatestVersion string `json:"latest_version"`
+	HasUpdate     bool   `json:"has_update"`
 }
 
 type JobStatus struct {
@@ -115,7 +119,93 @@ func detectPHP(ver string) AppInfo {
 	return info
 }
 
-// StartAction runs install or remove asynchronously for an allowlisted app ID.
+// CheckUpdates inspects available updates for installed server apps.
+func (m *Manager) CheckUpdates() []AppInfo {
+	list := m.ListApps()
+	_, _ = exec.Command("apt-get", "update", "-qq").CombinedOutput()
+
+	tengineLatest := fetchGitHubLatestTag("alibaba/tengine")
+	adminerLatest := fetchGitHubLatestTag("vrana/adminer")
+
+	verNumRe := regexp.MustCompile(`[0-9]+\.[0-9]+(\.[0-9]+)?`)
+	for i := range list {
+		if !list[i].Installed {
+			continue
+		}
+		switch list[i].ID {
+		case "tengine":
+			if tengineLatest != "" {
+				list[i].LatestVersion = tengineLatest
+				cur := verNumRe.FindString(list[i].Version)
+				if cur != "" && cur != strings.TrimPrefix(tengineLatest, "v") {
+					list[i].HasUpdate = true
+				}
+			}
+		case "adminer":
+			if adminerLatest != "" {
+				list[i].LatestVersion = strings.TrimPrefix(adminerLatest, "v")
+			} else {
+				list[i].LatestVersion = "latest"
+			}
+			// Always allow updating Adminer / theme to latest
+			list[i].HasUpdate = true
+		case "nginx":
+			list[i].LatestVersion, list[i].HasUpdate = checkAptUpdate("nginx")
+		case "mariadb":
+			list[i].LatestVersion, list[i].HasUpdate = checkAptUpdate("mariadb-server")
+		case "postgresql":
+			list[i].LatestVersion, list[i].HasUpdate = checkAptUpdate("postgresql")
+		case "certbot":
+			list[i].LatestVersion, list[i].HasUpdate = checkAptUpdate("certbot")
+		case "php8.1", "php8.2", "php8.3", "php8.4":
+			list[i].LatestVersion, list[i].HasUpdate = checkAptUpdate(list[i].ID + "-fpm")
+		}
+	}
+	return list
+}
+
+func fetchGitHubLatestTag(repo string) string {
+	client := &http.Client{
+		Timeout: 8 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	resp, err := client.Get("https://github.com/" + repo + "/releases/latest")
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	loc := resp.Header.Get("Location")
+	if parts := strings.Split(loc, "/releases/tag/"); len(parts) > 1 {
+		return strings.TrimSpace(parts[len(parts)-1])
+	}
+	return ""
+}
+
+func checkAptUpdate(pkg string) (candidate string, hasUpdate bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "apt-cache", "policy", pkg).CombinedOutput()
+	if err != nil {
+		return "", false
+	}
+	var installed string
+	for _, line := range strings.Split(string(out), "\n") {
+		trim := strings.TrimSpace(line)
+		if strings.HasPrefix(trim, "Installed:") {
+			installed = strings.TrimSpace(strings.TrimPrefix(trim, "Installed:"))
+		} else if strings.HasPrefix(trim, "Candidate:") {
+			candidate = strings.TrimSpace(strings.TrimPrefix(trim, "Candidate:"))
+		}
+	}
+	if installed != "" && candidate != "" && installed != "(none)" && candidate != "(none)" && installed != candidate {
+		return candidate, true
+	}
+	return candidate, false
+}
+
+// StartAction runs install, update, or remove asynchronously for an allowlisted app ID.
 func (m *Manager) StartAction(appID, action string) error {
 	script, err := buildScript(appID, action)
 	if err != nil {
@@ -172,8 +262,29 @@ func (s *syncBuffer) Write(p []byte) (int, error) {
 }
 
 func buildScript(appID, action string) (string, error) {
-	if action != "install" && action != "remove" {
+	if action != "install" && action != "update" && action != "remove" {
 		return "", errors.New("aksi tidak valid")
+	}
+
+	if action == "update" {
+		switch appID {
+		case "tengine":
+			return tengineInstallScript, nil
+		case "adminer":
+			return adminerInstallScript, nil
+		case "nginx":
+			return "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install --only-upgrade -y nginx && systemctl restart nginx", nil
+		case "mariadb":
+			return "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install --only-upgrade -y mariadb-server && systemctl restart mariadb", nil
+		case "postgresql":
+			return "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install --only-upgrade -y postgresql postgresql-contrib && systemctl restart postgresql", nil
+		case "certbot":
+			return "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install --only-upgrade -y certbot", nil
+		case "php8.1", "php8.2", "php8.3", "php8.4":
+			return fmt.Sprintf("apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install --only-upgrade -y '%[1]s*' && systemctl restart %[1]s-fpm", appID), nil
+		default:
+			return "", errors.New("aplikasi tidak dikenal")
+		}
 	}
 
 	if action == "remove" {

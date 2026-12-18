@@ -1,11 +1,14 @@
 {{template "header" .}}
 
 <div class="card mb-6">
-  <div class="flex items-center justify-between mb-4">
+  <div class="flex items-center justify-between mb-4" style="flex-wrap:wrap;gap:0.75rem">
     <div>
       <h2 class="card-title" style="margin:0">Katalog Aplikasi Server (Debian &amp; Ubuntu)</h2>
-      <div class="text-xs text-muted">Pasang atau hapus Web Server, Database, Adminer, Multi-PHP, dan Certbot langsung dari panel.</div>
+      <div class="text-xs text-muted">Pasang, perbarui, atau hapus Web Server, Database, Adminer, Multi-PHP, dan Certbot langsung dari panel.</div>
     </div>
+    <button type="button" id="btnCheckAppUpdates" class="btn btn-secondary btn-sm" onclick="checkAppUpdates()">
+      <i data-lucide="refresh-cw" data-size="14"></i> Cek Update
+    </button>
   </div>
 
   <div class="table-wrap">
@@ -34,13 +37,19 @@
               <span class="badge badge-warning">Belum Terpasang</span>
             {{end}}
           </td>
-          <td class="font-mono text-xs">{{if .Version}}{{.Version}}{{else}}-{{end}}</td>
+          <td class="font-mono text-xs">
+            {{if .Version}}{{.Version}}{{else}}-{{end}}
+            <div id="upd-info-{{.ID}}" class="mt-2" style="display:none"></div>
+          </td>
           <td class="text-right">
-            {{if .Installed}}
-              <button class="btn btn-danger btn-sm" onclick="confirmAppAction('{{.ID}}','{{.Name}}','remove')">Hapus</button>
-            {{else}}
-              <button class="btn btn-primary btn-sm" onclick="confirmAppAction('{{.ID}}','{{.Name}}','install')">Pasang</button>
-            {{end}}
+            <div class="flex items-center gap-2" style="justify-content:flex-end">
+              {{if .Installed}}
+                <button id="btn-upd-{{.ID}}" class="btn btn-primary btn-sm" style="display:none" onclick="confirmAppAction('{{.ID}}','{{.Name}}','update')">Update</button>
+                <button class="btn btn-danger btn-sm" onclick="confirmAppAction('{{.ID}}','{{.Name}}','remove')">Hapus</button>
+              {{else}}
+                <button class="btn btn-primary btn-sm" onclick="confirmAppAction('{{.ID}}','{{.Name}}','install')">Pasang</button>
+              {{end}}
+            </div>
           </td>
         </tr>
         {{end}}
@@ -104,14 +113,50 @@ const progressModal = document.getElementById('appProgressModal');
 function confirmAppAction(appId, appName, action) {
   pendingApp = { appId, appName, action };
   const isInstall = action === 'install';
-  document.getElementById('confirmTitle').textContent = isInstall ? 'Pasang Aplikasi' : 'Hapus Aplikasi';
+  const isUpdate = action === 'update';
+  document.getElementById('confirmTitle').textContent = isInstall ? 'Pasang Aplikasi' : (isUpdate ? 'Update Aplikasi' : 'Hapus Aplikasi');
   document.getElementById('confirmDesc').innerHTML = isInstall
     ? `Apakah Anda yakin ingin memasang <strong>${appName}</strong> di server ini?`
-    : `Apakah Anda yakin ingin menghapus <strong>${appName}</strong> dari server ini?`;
+    : (isUpdate
+      ? `Apakah Anda yakin ingin memperbarui <strong>${appName}</strong> ke versi terbaru?`
+      : `Apakah Anda yakin ingin menghapus <strong>${appName}</strong> dari server ini?`);
   const btn = document.getElementById('confirmSubmitBtn');
-  btn.className = 'btn ' + (isInstall ? 'btn-primary' : 'btn-danger');
-  btn.textContent = isInstall ? 'Pasang Sekarang' : 'Hapus Sekarang';
+  btn.className = 'btn ' + (action === 'remove' ? 'btn-danger' : 'btn-primary');
+  btn.textContent = isInstall ? 'Pasang Sekarang' : (isUpdate ? 'Update Sekarang' : 'Hapus Sekarang');
   confirmModal.style.display = 'flex';
+}
+
+async function checkAppUpdates() {
+  const btn = document.getElementById('btnCheckAppUpdates');
+  btn.disabled = true;
+  btn.textContent = 'Memeriksa...';
+  try {
+    const res = await apiPost('/api/apps/check-updates', {});
+    let found = 0;
+    (res.apps || []).forEach(app => {
+      const info = document.getElementById('upd-info-' + app.id);
+      const updBtn = document.getElementById('btn-upd-' + app.id);
+      if (info && app.installed) {
+        if (app.has_update) {
+          found++;
+          info.innerHTML = `<span class="badge badge-info">Tersedia: ${app.latest_version}</span>`;
+          info.style.display = 'block';
+          if (updBtn) updBtn.style.display = 'inline-flex';
+        } else if (app.latest_version) {
+          info.innerHTML = `<span class="badge badge-success">Versi terbaru</span>`;
+          info.style.display = 'block';
+          if (updBtn) updBtn.style.display = 'none';
+        }
+      }
+    });
+    showToast(found > 0 ? `Ditemukan ${found} pembaruan aplikasi.` : 'Semua aplikasi sudah versi terbaru.');
+  } catch (e) {
+    showToast(e.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i data-lucide="refresh-cw" data-size="14"></i> Cek Update';
+    if (typeof renderLucideIcons === 'function') renderLucideIcons();
+  }
 }
 
 function closeConfirmModal() {

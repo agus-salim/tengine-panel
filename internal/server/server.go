@@ -100,6 +100,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/apps", s.auth.RequireAuth(s.handleApps))
 	s.mux.HandleFunc("/api/apps/action", s.auth.RequireAuth(s.apiAppsAction))
 	s.mux.HandleFunc("/api/apps/status", s.auth.RequireAuth(s.apiAppsStatus))
+	s.mux.HandleFunc("/api/apps/check-updates", s.auth.RequireAuth(s.apiAppsCheckUpdates))
 
 	s.mux.HandleFunc("/php", s.auth.RequireAuth(s.handlePHP))
 	s.mux.HandleFunc("/php/limits", s.auth.RequireAuth(s.handlePHPLimits))
@@ -780,6 +781,10 @@ func (s *Server) apiAppsAction(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) apiAppsStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.apps.GetJobStatus())
+}
+
+func (s *Server) apiAppsCheckUpdates(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"apps": s.apps.CheckUpdates()})
 }
 
 func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
