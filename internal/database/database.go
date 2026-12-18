@@ -1,6 +1,8 @@
 package database
 
 import (
+	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os/exec"
@@ -140,14 +142,29 @@ func CreateDatabase(engine, dbName, dbUser, dbPass string) error {
 
 	case "postgresql":
 		if dbUser != "" {
-			roleSQL := fmt.Sprintf("DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '%s') THEN CREATE ROLE \"%s\" WITH LOGIN PASSWORD '%s'; END IF; END $$;", dbUser, dbUser, dbPass)
+			roleSQL := fmt.Sprintf(
+				"DO $do$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '%s') THEN CREATE ROLE \"%s\" WITH LOGIN PASSWORD '%s'; ELSE ALTER ROLE \"%s\" WITH LOGIN PASSWORD '%s'; END IF; END $do$;",
+				dbUser, dbUser, dbPass, dbUser, dbPass,
+			)
 			if _, err := runPostgres(roleSQL); err != nil {
 				return err
 			}
 			if _, err := runPostgres(fmt.Sprintf("CREATE DATABASE \"%s\" OWNER \"%s\";", dbName, dbUser)); err != nil {
 				return err
 			}
-			_, err := runPostgres(fmt.Sprintf("GRANT ALL PRIVILEGES ON DATABASE \"%s\" TO \"%s\";", dbName, dbUser))
+			if _, err := runPostgres(fmt.Sprintf("GRANT ALL PRIVILEGES ON DATABASE \"%s\" TO \"%s\";", dbName, dbUser)); err != nil {
+				return err
+			}
+			// PostgreSQL 15+ requires explicit schema & default privileges for full read/write access
+			schemaSQL := fmt.Sprintf(`
+ALTER SCHEMA public OWNER TO "%[1]s";
+GRANT ALL ON SCHEMA public TO "%[1]s";
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO "%[1]s";
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO "%[1]s";
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO "%[1]s";
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO "%[1]s";
+`, dbUser)
+			_, err := runPostgresInDB(dbName, schemaSQL)
 			return err
 		}
 		_, err := runPostgres(fmt.Sprintf("CREATE DATABASE \"%s\";", dbName))
@@ -258,5 +275,31 @@ func runMariaDB(query string) (string, error) {
 }
 
 func runPostgres(query string) (string, error) {
-	return system.RunCommand(10*time.Second, "su", "-", "postgres", "-c", fmt.Sprintf("psql -t -A -c %q", query))
+	return runPostgresInDB("postgres", query)
+}
+
+func runPostgresInDB(dbName, query string) (string, error) {
+	if err := ValidateIdent(dbName); err != nil {
+		return "", err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	// Pass SQL via stdin to avoid shell escaping/expansion issues (e.g. $$ -> PID)
+	cmd := exec.CommandContext(ctx, "su", "-", "postgres", "-c", fmt.Sprintf("psql -v ON_ERROR_STOP=1 -t -A -d %s", dbName))
+	cmd.Stdin = strings.NewReader(query)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+
+	err := cmd.Run()
+	out := strings.TrimSpace(stdout.String())
+	errOut := strings.TrimSpace(stderr.String())
+	if err != nil {
+		if errOut != "" {
+			return out, fmt.Errorf("%w: %s", err, errOut)
+		}
+		return out, err
+	}
+	return out, nil
 }
