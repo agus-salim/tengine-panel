@@ -51,7 +51,7 @@ func (m *Manager) GetJobStatus() JobStatus {
 // ListApps detects installation status of supported server stack packages.
 func (m *Manager) ListApps() []AppInfo {
 	return []AppInfo{
-		detectBin("tengine", "Tengine Web Server", "webserver", "Fork Nginx dari Alibaba (compile dari sumber resmi 3.1.0 + systemd)", "tengine", "-v"),
+		detectBin("tengine", "Tengine Web Server", "webserver", "Fork Nginx dari Alibaba (versi terbaru 3.2.1 + systemd)", "tengine", "-v"),
 		detectBin("nginx", "Nginx Web Server", "webserver", "Alternatif web server ringan langsung dari repo apt Debian/Ubuntu", "nginx", "-v"),
 		detectBin("mariadb", "MariaDB Server", "database", "Database SQL kompatibel MySQL (port 3306)", "mariadbd", "--version"),
 		detectBin("postgresql", "PostgreSQL", "database", "Database relasional tingkat lanjut (port 5432)", "psql", "--version"),
@@ -217,33 +217,48 @@ systemctl enable --now %[1]s-fpm
 
 const tengineInstallScript = `set -e
 apt-get update
-apt-get install -y build-essential libpcre2-dev zlib1g-dev libssl-dev curl tar
+apt-get install -y curl tar ca-certificates lsb-release
 
-TENGINE_VER="3.1.0"
-cd /tmp
-rm -rf "tengine-${TENGINE_VER}" "tengine-${TENGINE_VER}.tar.gz"
-curl -fsSL "https://tengine.taobao.org/download/tengine-${TENGINE_VER}.tar.gz" -o "tengine-${TENGINE_VER}.tar.gz"
-tar -xzf "tengine-${TENGINE_VER}.tar.gz"
-cd "tengine-${TENGINE_VER}"
+TENGINE_VER="3.2.1"
+ARCH="$(dpkg --print-architecture)"
+CODENAME="$(lsb_release -sc)"
+DEB_URL="$(curl -fsSL "https://api.github.com/repos/alibaba/tengine/releases/tags/${TENGINE_VER}" \
+  | grep -oE "https://github.com/alibaba/tengine/releases/download/${TENGINE_VER}/tengine_${TENGINE_VER}[^\"]*\.${CODENAME}_${ARCH}\.deb" \
+  | head -n1 || true)"
 
-./configure \
-  --prefix=/etc/tengine \
-  --sbin-path=/usr/sbin/tengine \
-  --conf-path=/etc/tengine/nginx.conf \
-  --error-log-path=/var/log/tengine/error.log \
-  --http-log-path=/var/log/tengine/access.log \
-  --pid-path=/run/tengine.pid \
-  --lock-path=/run/tengine.lock \
-  --user=www-data \
-  --group=www-data \
-  --with-http_ssl_module \
-  --with-http_v2_module \
-  --with-http_realip_module \
-  --with-http_gzip_static_module \
-  --with-http_stub_status_module
+if [ -n "$DEB_URL" ]; then
+  curl -fsSL "$DEB_URL" -o /tmp/tengine.deb
+  apt-get install -y /tmp/tengine.deb
+  rm -f /tmp/tengine.deb
+else
+  apt-get install -y build-essential libpcre2-dev zlib1g-dev libssl-dev
+  cd /tmp
+  rm -rf "tengine-${TENGINE_VER}" "tengine-${TENGINE_VER}.tar.gz"
+  curl -fsSL "https://github.com/alibaba/tengine/archive/refs/tags/${TENGINE_VER}.tar.gz" -o "tengine-${TENGINE_VER}.tar.gz"
+  tar -xzf "tengine-${TENGINE_VER}.tar.gz"
+  cd "tengine-${TENGINE_VER}"
 
-make -j"$(nproc)"
-make install
+  ./configure \
+    --prefix=/etc/tengine \
+    --sbin-path=/usr/sbin/tengine \
+    --conf-path=/etc/tengine/nginx.conf \
+    --error-log-path=/var/log/tengine/error.log \
+    --http-log-path=/var/log/tengine/access.log \
+    --pid-path=/run/tengine.pid \
+    --lock-path=/run/tengine.lock \
+    --user=www-data \
+    --group=www-data \
+    --with-http_ssl_module \
+    --with-http_v2_module \
+    --with-http_realip_module \
+    --with-http_gzip_static_module \
+    --with-http_stub_status_module
+
+  make -j"$(nproc)"
+  make install
+  cd /tmp
+  rm -rf "tengine-${TENGINE_VER}" "tengine-${TENGINE_VER}.tar.gz"
+fi
 
 mkdir -p /etc/tengine/sites-available /etc/tengine/sites-enabled /etc/tengine/snippets /var/log/tengine /var/www
 
@@ -258,11 +273,12 @@ include fastcgi_params;
 EOF
 fi
 
-if ! grep -q "sites-enabled" /etc/tengine/nginx.conf; then
+if [ -f /etc/tengine/nginx.conf ] && ! grep -q "sites-enabled" /etc/tengine/nginx.conf; then
   sed -i '/http {/a \    include /etc/tengine/sites-enabled/*.conf;' /etc/tengine/nginx.conf
 fi
 
-cat <<'EOF' > /etc/systemd/system/tengine.service
+if [ ! -f /etc/systemd/system/tengine.service ] && [ ! -f /lib/systemd/system/tengine.service ] && [ ! -f /usr/lib/systemd/system/tengine.service ]; then
+  cat <<'EOF' > /etc/systemd/system/tengine.service
 [Unit]
 Description=Tengine Web Server
 After=network-online.target remote-fs.target nss-lookup.target
@@ -280,8 +296,9 @@ PrivateTmp=true
 [Install]
 WantedBy=multi-user.target
 EOF
+fi
 
 systemctl daemon-reload
-systemctl enable --now tengine
-rm -rf "/tmp/tengine-${TENGINE_VER}" "/tmp/tengine-${TENGINE_VER}.tar.gz"
+systemctl enable tengine
+systemctl restart tengine
 `

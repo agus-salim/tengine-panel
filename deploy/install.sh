@@ -21,37 +21,58 @@ fi
 
 echo "[1/7] Memperbarui indeks paket & memasang dependensi dasar + Certbot..."
 apt-get update
-apt-get install -y curl tar build-essential libpcre2-dev zlib1g-dev libssl-dev ca-certificates certbot
+apt-get install -y curl tar ca-certificates lsb-release certbot
 
-echo "[2/7] Memasang Web Server Tengine..."
-if ! command -v tengine >/dev/null 2>&1; then
-  TENGINE_VER="3.1.0"
-  cd /tmp
-  rm -rf "tengine-${TENGINE_VER}" "tengine-${TENGINE_VER}.tar.gz"
-  curl -fsSL "https://tengine.taobao.org/download/tengine-${TENGINE_VER}.tar.gz" -o "tengine-${TENGINE_VER}.tar.gz"
-  tar -xzf "tengine-${TENGINE_VER}.tar.gz"
-  cd "tengine-${TENGINE_VER}"
+echo "[2/7] Memasang Web Server Tengine 3.2.1..."
+TENGINE_VER="3.2.1"
+NEED_INSTALL=true
+if command -v tengine >/dev/null 2>&1; then
+  if tengine -v 2>&1 | grep -q "$TENGINE_VER"; then
+    NEED_INSTALL=false
+  fi
+fi
 
-  ./configure \
-    --prefix=/etc/tengine \
-    --sbin-path=/usr/sbin/tengine \
-    --conf-path=/etc/tengine/nginx.conf \
-    --error-log-path=/var/log/tengine/error.log \
-    --http-log-path=/var/log/tengine/access.log \
-    --pid-path=/run/tengine.pid \
-    --lock-path=/run/tengine.lock \
-    --user=www-data \
-    --group=www-data \
-    --with-http_ssl_module \
-    --with-http_v2_module \
-    --with-http_realip_module \
-    --with-http_gzip_static_module \
-    --with-http_stub_status_module
+if [ "$NEED_INSTALL" = true ]; then
+  CODENAME="$(lsb_release -sc)"
+  DEB_URL="$(curl -fsSL https://api.github.com/repos/alibaba/tengine/releases/tags/${TENGINE_VER} \
+    | grep -oE "https://github.com/alibaba/tengine/releases/download/${TENGINE_VER}/tengine_${TENGINE_VER}[^\"]*\.${CODENAME}_${ARCH}\.deb" \
+    | head -n1 || true)"
 
-  make -j"$(nproc)"
-  make install
-  cd /tmp
-  rm -rf "tengine-${TENGINE_VER}" "tengine-${TENGINE_VER}.tar.gz"
+  if [ -n "$DEB_URL" ]; then
+    echo "Mengunduh paket resmi Tengine ${TENGINE_VER} (${CODENAME}/${ARCH})..."
+    curl -fsSL "$DEB_URL" -o /tmp/tengine.deb
+    apt-get install -y /tmp/tengine.deb
+    rm -f /tmp/tengine.deb
+  else
+    echo "Paket .deb untuk ${CODENAME} tidak ditemukan, mengompilasi Tengine ${TENGINE_VER} dari sumber..."
+    apt-get install -y build-essential libpcre2-dev zlib1g-dev libssl-dev
+    cd /tmp
+    rm -rf "tengine-${TENGINE_VER}" "tengine-${TENGINE_VER}.tar.gz"
+    curl -fsSL "https://github.com/alibaba/tengine/archive/refs/tags/${TENGINE_VER}.tar.gz" -o "tengine-${TENGINE_VER}.tar.gz"
+    tar -xzf "tengine-${TENGINE_VER}.tar.gz"
+    cd "tengine-${TENGINE_VER}"
+
+    ./configure \
+      --prefix=/etc/tengine \
+      --sbin-path=/usr/sbin/tengine \
+      --conf-path=/etc/tengine/nginx.conf \
+      --error-log-path=/var/log/tengine/error.log \
+      --http-log-path=/var/log/tengine/access.log \
+      --pid-path=/run/tengine.pid \
+      --lock-path=/run/tengine.lock \
+      --user=www-data \
+      --group=www-data \
+      --with-http_ssl_module \
+      --with-http_v2_module \
+      --with-http_realip_module \
+      --with-http_gzip_static_module \
+      --with-http_stub_status_module
+
+    make -j"$(nproc)"
+    make install
+    cd /tmp
+    rm -rf "tengine-${TENGINE_VER}" "tengine-${TENGINE_VER}.tar.gz"
+  fi
 fi
 
 mkdir -p /etc/tengine/sites-available /etc/tengine/sites-enabled /etc/tengine/snippets /var/log/tengine /var/www
@@ -67,11 +88,11 @@ include fastcgi_params;
 EOF
 fi
 
-if ! grep -q "sites-enabled" /etc/tengine/nginx.conf; then
+if [ -f /etc/tengine/nginx.conf ] && ! grep -q "sites-enabled" /etc/tengine/nginx.conf; then
   sed -i '/http {/a \    include /etc/tengine/sites-enabled/*.conf;' /etc/tengine/nginx.conf
 fi
 
-if [ ! -f /etc/systemd/system/tengine.service ]; then
+if [ ! -f /etc/systemd/system/tengine.service ] && [ ! -f /lib/systemd/system/tengine.service ] && [ ! -f /usr/lib/systemd/system/tengine.service ]; then
   cat <<'EOF' > /etc/systemd/system/tengine.service
 [Unit]
 Description=Tengine Web Server
@@ -93,7 +114,8 @@ EOF
 fi
 
 systemctl daemon-reload
-systemctl enable --now tengine
+systemctl enable tengine
+systemctl restart tengine
 
 echo "[3/7] Memasang PHP-FPM default & ekstensi umum..."
 apt-get install -y php-fpm php-cli php-common php-pgsql php-mysql php-curl php-mbstring php-xml php-zip
