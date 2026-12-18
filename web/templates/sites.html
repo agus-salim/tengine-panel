@@ -1,21 +1,106 @@
 {{template "header" .}}
 
-<div class="grid grid-cols-1 gap-6">
-  <div class="card">
-    <h2 class="card-title">Tambah / Perbarui Situs</h2>
-    <form method="POST" action="/sites/save" class="grid grid-cols-4 gap-4">
+<div class="card">
+  <div class="flex items-center justify-between mb-4">
+    <div>
+      <h2 class="card-title" style="margin:0">Daftar Situs Terkelola</h2>
+      <div class="text-xs text-muted">Kelola domain, PHP-FPM, rewrite rules, dan konfigurasi virtual host Tengine.</div>
+    </div>
+    <button type="button" class="btn btn-primary" onclick="openAddSiteModal()">
+      <i data-lucide="plus"></i> Tambah Situs
+    </button>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Domain</th>
+          <th>Tipe / PHP</th>
+          <th>Root Path</th>
+          <th>SSL</th>
+          <th>Status</th>
+          <th class="text-right">Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Sites}}
+        <tr>
+          <td>
+            <strong>{{.Domain}}</strong>
+            {{if .Aliases}}<div class="text-xs text-muted">{{.Aliases}}</div>{{end}}
+          </td>
+          <td>
+            <span class="badge badge-info">{{.SiteType}}</span>
+            {{if .PHPVersion}}<span class="badge badge-secondary">PHP {{.PHPVersion}}</span>{{end}}
+          </td>
+          <td class="font-mono text-xs">{{.RootPath}}</td>
+          <td>
+            {{if .SSLEnabled}}
+              <span class="badge badge-success">HTTPS{{if .ForceHTTPS}} (Force){{end}}</span>
+            {{else}}
+              <span class="badge badge-warning">HTTP</span>
+            {{end}}
+          </td>
+          <td>
+            {{if .Enabled}}
+              <span class="badge badge-success">Aktif</span>
+            {{else}}
+              <span class="badge badge-danger">Nonaktif</span>
+            {{end}}
+          </td>
+          <td class="text-right">
+            <div class="flex items-center gap-2" style="justify-content:flex-end">
+              <button type="button" class="btn btn-secondary btn-sm" title="Edit Situs"
+                      onclick="openEditSiteModal('{{.Domain}}','{{.Aliases}}','{{.SiteType}}','{{.PHPVersion}}','{{.RewriteMode}}','{{.ProxyPass}}','{{.RootPath}}',{{.Enabled}})">
+                <i data-lucide="pencil" data-size="14"></i>
+              </button>
+              <a class="btn btn-secondary btn-sm" title="Kelola Database" href="/databases">
+                <i data-lucide="database" data-size="14"></i>
+              </a>
+              <a class="btn btn-secondary btn-sm" title="File Manager" href="/files?path={{.Domain}}">
+                <i data-lucide="folder" data-size="14"></i>
+              </a>
+              <form method="POST" action="/sites/delete" style="display:inline" onsubmit="return confirm('Hapus situs {{.Domain}}?')">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}" />
+                <input type="hidden" name="domain" value="{{.Domain}}" />
+                <button type="submit" class="btn btn-danger btn-sm" title="Hapus Situs">
+                  <i data-lucide="trash-2" data-size="14"></i>
+                </button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {{else}}
+        <tr><td colspan="6" class="text-muted">Belum ada situs yang ditambahkan. Klik <strong>+ Tambah Situs</strong> untuk memulai.</td></tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Modal Tambah / Edit Situs -->
+<div id="siteModal" style="display:none;position:fixed;inset:0;z-index:100;background:rgba(2,6,23,0.75);align-items:center;justify-content:center;padding:1rem">
+  <div class="card w-full" style="max-width:44rem;max-height:90vh;overflow-y:auto">
+    <div class="flex items-center justify-between mb-4">
+      <h2 id="siteModalTitle" class="card-title" style="margin:0">Tambah Situs Baru</h2>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closeSiteModal()">
+        <i data-lucide="x" data-size="15"></i>
+      </button>
+    </div>
+    <form method="POST" action="/sites/save" class="grid grid-cols-2 gap-4">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
       <div>
         <label class="label">Domain / Subdomain</label>
-        <input class="input" name="domain" placeholder="contoh.com" required />
+        <input class="input" id="f_domain" name="domain" placeholder="contoh.com" required />
       </div>
       <div>
         <label class="label">Alias (opsional)</label>
-        <input class="input" name="aliases" placeholder="www.contoh.com" />
+        <input class="input" id="f_aliases" name="aliases" placeholder="www.contoh.com" />
       </div>
       <div>
         <label class="label">Tipe Situs</label>
-        <select class="select" name="site_type">
+        <select class="select" id="f_site_type" name="site_type">
           <option value="php">PHP (PHP-FPM)</option>
           <option value="static">Static HTML</option>
           <option value="spa">SPA (React/Vue/Vite)</option>
@@ -24,7 +109,7 @@
       </div>
       <div>
         <label class="label">Versi PHP</label>
-        <select class="select" name="php_version">
+        <select class="select" id="f_php_version" name="php_version">
           <option value="">-- Tidak Pakai PHP --</option>
           {{range .PHPVersions}}
           <option value="{{.Version}}">PHP {{.Version}}</option>
@@ -33,7 +118,7 @@
       </div>
       <div>
         <label class="label">Mode Rewrite</label>
-        <select class="select" name="rewrite_mode">
+        <select class="select" id="f_rewrite_mode" name="rewrite_mode">
           <option value="default">Default</option>
           <option value="laravel">Laravel / Symfony</option>
           <option value="wordpress">WordPress</option>
@@ -42,77 +127,65 @@
       </div>
       <div>
         <label class="label">Proxy Pass URL (jika Reverse Proxy)</label>
-        <input class="input" name="proxy_pass" placeholder="http://127.0.0.1:3000" />
+        <input class="input" id="f_proxy_pass" name="proxy_pass" placeholder="http://127.0.0.1:3000" />
       </div>
-      <div>
+      <div style="grid-column: span 2">
         <label class="label">Document Root (opsional)</label>
-        <input class="input" name="root_path" placeholder="/var/www/domain/public" />
+        <input class="input" id="f_root_path" name="root_path" placeholder="/var/www/domain/public" />
       </div>
-      <div class="flex items-center gap-4" style="padding-top:1.4rem">
+      <div class="flex items-center justify-between" style="grid-column: span 2;padding-top:0.5rem">
         <label class="flex items-center gap-2 text-sm">
-          <input type="checkbox" name="enabled" value="1" checked /> Aktif
+          <input type="checkbox" id="f_enabled" name="enabled" value="1" checked /> Aktifkan Situs
         </label>
-        <button type="submit" class="btn btn-primary">Simpan &amp; Terapkan</button>
+        <div class="flex gap-2">
+          <button type="button" class="btn btn-secondary" onclick="closeSiteModal()">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan &amp; Terapkan</button>
+        </div>
       </div>
     </form>
   </div>
-
-  <div class="card">
-    <h2 class="card-title">Daftar Situs Terkelola</h2>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Domain</th>
-            <th>Tipe / PHP</th>
-            <th>Root Path</th>
-            <th>SSL</th>
-            <th>Status</th>
-            <th class="text-right">Aksi</th>
-          </tr>
-        </thead>
-        <tbody>
-          {{range .Sites}}
-          <tr>
-            <td>
-              <strong>{{.Domain}}</strong>
-              {{if .Aliases}}<div class="text-xs text-muted">{{.Aliases}}</div>{{end}}
-            </td>
-            <td>
-              <span class="badge badge-info">{{.SiteType}}</span>
-              {{if .PHPVersion}}<span class="badge badge-secondary">PHP {{.PHPVersion}}</span>{{end}}
-            </td>
-            <td class="font-mono text-xs">{{.RootPath}}</td>
-            <td>
-              {{if .SSLEnabled}}
-                <span class="badge badge-success">HTTPS{{if .ForceHTTPS}} (Force){{end}}</span>
-              {{else}}
-                <span class="badge badge-warning">HTTP</span>
-              {{end}}
-            </td>
-            <td>
-              {{if .Enabled}}
-                <span class="badge badge-success">Aktif</span>
-              {{else}}
-                <span class="badge badge-danger">Nonaktif</span>
-              {{end}}
-            </td>
-            <td class="text-right">
-              <a class="btn btn-secondary btn-sm" href="/files?path={{.Domain}}">Files</a>
-              <form method="POST" action="/sites/delete" style="display:inline" onsubmit="return confirm('Hapus situs {{.Domain}}?')">
-                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}" />
-                <input type="hidden" name="domain" value="{{.Domain}}" />
-                <button type="submit" class="btn btn-danger btn-sm">Hapus</button>
-              </form>
-            </td>
-          </tr>
-          {{else}}
-          <tr><td colspan="6" class="text-muted">Belum ada situs yang ditambahkan.</td></tr>
-          {{end}}
-        </tbody>
-      </table>
-    </div>
-  </div>
 </div>
+
+<script>
+const siteModal = document.getElementById('siteModal');
+
+function openAddSiteModal() {
+  document.getElementById('siteModalTitle').textContent = 'Tambah Situs Baru';
+  const dom = document.getElementById('f_domain');
+  dom.value = '';
+  dom.readOnly = false;
+  document.getElementById('f_aliases').value = '';
+  document.getElementById('f_site_type').value = 'php';
+  document.getElementById('f_php_version').value = '';
+  document.getElementById('f_rewrite_mode').value = 'default';
+  document.getElementById('f_proxy_pass').value = '';
+  document.getElementById('f_root_path').value = '';
+  document.getElementById('f_enabled').checked = true;
+  siteModal.style.display = 'flex';
+}
+
+function openEditSiteModal(domain, aliases, siteType, phpVersion, rewriteMode, proxyPass, rootPath, enabled) {
+  document.getElementById('siteModalTitle').textContent = 'Edit Situs: ' + domain;
+  const dom = document.getElementById('f_domain');
+  dom.value = domain;
+  dom.readOnly = true;
+  document.getElementById('f_aliases').value = aliases || '';
+  document.getElementById('f_site_type').value = siteType || 'php';
+  document.getElementById('f_php_version').value = phpVersion || '';
+  document.getElementById('f_rewrite_mode').value = rewriteMode || 'default';
+  document.getElementById('f_proxy_pass').value = proxyPass || '';
+  document.getElementById('f_root_path').value = rootPath || '';
+  document.getElementById('f_enabled').checked = !!enabled;
+  siteModal.style.display = 'flex';
+}
+
+function closeSiteModal() {
+  siteModal.style.display = 'none';
+}
+
+siteModal.addEventListener('click', e => {
+  if (e.target === siteModal) closeSiteModal();
+});
+</script>
 
 {{template "footer" .}}
