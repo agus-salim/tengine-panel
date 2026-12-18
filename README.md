@@ -44,17 +44,3 @@ Reset password admin kapan saja:
 ```bash
 sudo tengine-panel --reset-password "PasswordBaruYangKuat"
 ```
-
-## Upload Source Code & Release Binary ke GitHub
-```bash
-git init
-git add .
-git commit -m "feat: initial release of tengine-panel"
-git branch -M main
-git remote add origin https://github.com/agus-salim/tengine-panel.git
-git push -u origin main
-
-# Buat tag rilis agar GitHub Actions otomatis build & publish binary:
-git tag v1.0.0
-git push origin v1.0.0
-```
