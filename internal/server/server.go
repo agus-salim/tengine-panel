@@ -476,6 +476,11 @@ func (s *Server) handleDatabaseImport(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, dbRedirectURL(site, "error", err.Error()), http.StatusSeeOther)
 		return
 	}
+	if engine == "postgresql" {
+		if rec, err := s.store.GetSiteDatabase(engine, dbName); err == nil && rec.DBUser != "" {
+			_ = database.GrantPostgresAppPrivileges(dbName, rec.DBUser)
+		}
+	}
 	http.Redirect(w, r, dbRedirectURL(site, "flash", "Database "+dbName+" berhasil diimpor."), http.StatusSeeOther)
 }
 

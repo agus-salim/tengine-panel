@@ -321,7 +321,7 @@ func ExportDatabase(engine, dbName string) ([]byte, error) {
 		}
 		cmd = exec.CommandContext(ctx, bin, "--single-transaction", dbName)
 	case "postgresql":
-		cmd = exec.CommandContext(ctx, "su", "-", "postgres", "-c", fmt.Sprintf("pg_dump -d %s", dbName))
+		cmd = exec.CommandContext(ctx, "su", "-", "postgres", "-c", fmt.Sprintf("pg_dump --no-owner --no-privileges -d %s", dbName))
 	default:
 		return nil, errors.New("engine database tidak didukung")
 	}
@@ -352,6 +352,7 @@ func ImportDatabase(engine, dbName string, sqlData []byte) error {
 		}
 		cmd = exec.CommandContext(ctx, bin, dbName)
 	case "postgresql":
+		sqlData = sanitizePostgresDump(sqlData)
 		cmd = exec.CommandContext(ctx, "su", "-", "postgres", "-c", fmt.Sprintf("psql -v ON_ERROR_STOP=1 -d %s", dbName))
 	default:
 		return errors.New("engine database tidak didukung")
@@ -364,4 +365,55 @@ func ImportDatabase(engine, dbName string, sqlData []byte) error {
 		return fmt.Errorf("%w: %s", err, strings.TrimSpace(stderr.String()))
 	}
 	return nil
+}
+
+// GrantPostgresAppPrivileges ensures dbUser owns and can read/write all imported objects in dbName.
+func GrantPostgresAppPrivileges(dbName, dbUser string) error {
+	if err := ValidateIdent(dbName); err != nil {
+		return err
+	}
+	if err := ValidateIdent(dbUser); err != nil {
+		return err
+	}
+	sql := fmt.Sprintf(`
+ALTER SCHEMA public OWNER TO "%[1]s";
+GRANT ALL ON SCHEMA public TO "%[1]s";
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO "%[1]s";
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO "%[1]s";
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO "%[1]s";
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO "%[1]s";
+`, dbUser)
+	_, err := runPostgresInDB(dbName, sql)
+	return err
+}
+
+// sanitizePostgresDump strips foreign role OWNER TO / GRANT / REVOKE statements outside COPY blocks
+// so pg_dump files from other servers import cleanly without "role does not exist" errors.
+func sanitizePostgresDump(data []byte) []byte {
+	lines := strings.Split(string(data), "\n")
+	var out []string
+	inCopy := false
+	for _, line := range lines {
+		trim := strings.TrimSpace(line)
+		if inCopy {
+			out = append(out, line)
+			if trim == `\.` {
+				inCopy = false
+			}
+			continue
+		}
+		if strings.HasPrefix(trim, "COPY ") && strings.HasSuffix(trim, "FROM stdin;") {
+			inCopy = true
+			out = append(out, line)
+			continue
+		}
+		upper := strings.ToUpper(trim)
+		if (strings.HasPrefix(upper, "ALTER ") && strings.Contains(upper, " OWNER TO ")) ||
+			strings.HasPrefix(upper, "GRANT ") ||
+			strings.HasPrefix(upper, "REVOKE ") {
+			continue
+		}
+		out = append(out, line)
+	}
+	return []byte(strings.Join(out, "\n"))
 }
