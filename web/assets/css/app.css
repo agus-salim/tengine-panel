@@ -28,13 +28,38 @@
   --surface-2: #132a23;
   --border: #1b3b31;
   --text: #ecfdf5;
+  --heading: #f0fdf4;
+  --nav-text: #a7f3d0;
   --muted: #86b3a3;
+  --input-bg: #050e0b;
+  --log-bg: #030907;
+  --log-text: #d1fae5;
+  --topbar-bg: rgba(4, 11, 9, 0.85);
   --primary: #10b981;
   --primary-hover: #059669;
   --primary-soft: rgba(16, 185, 129, 0.14);
   --success: #10b981;
   --warning: #f59e0b;
   --danger: #ef4444;
+}
+
+[data-theme="light"] {
+  --bg: #f2fbf7;
+  --sidebar-bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #ecfdf5;
+  --border: #cbead9;
+  --text: #064e3b;
+  --heading: #022c22;
+  --nav-text: #065f46;
+  --muted: #4b7a6b;
+  --input-bg: #f8fffc;
+  --log-bg: #052e23;
+  --log-text: #d1fae5;
+  --topbar-bg: rgba(255, 255, 255, 0.9);
+  --primary: #059669;
+  --primary-hover: #047857;
+  --primary-soft: rgba(16, 185, 129, 0.14);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -48,7 +73,7 @@ html, body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
-a { color: #34d399; text-decoration: none; }
+a { color: var(--primary); text-decoration: none; }
 a:hover { text-decoration: underline; }
 code, pre, .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
 
@@ -99,11 +124,15 @@ code, pre, .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco
   width: 15.75rem;
   background: var(--sidebar-bg);
   border-right: 1px solid var(--border);
-  padding: 1.25rem 0.75rem;
+  padding: 0;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
   transition: transform 0.22s ease;
+}
+.sidebar-nav {
+  flex: 1;
+  padding: 1rem 0.75rem 0.5rem;
 }
 .sidebar-backdrop {
   display: none;
@@ -121,18 +150,19 @@ code, pre, .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco
   align-items: center;
   justify-content: space-between;
   gap: 0.6rem;
-  padding: 0.25rem 0.75rem 1.25rem;
+  height: 3.5rem;
+  padding: 0 1.25rem;
   border-bottom: 1px solid var(--border);
-  margin-bottom: 1rem;
   font-size: 1.15rem;
   font-weight: 700;
-  color: #fff;
+  color: var(--heading);
   letter-spacing: -0.01em;
+  flex-shrink: 0;
 }
 .brand-badge {
   background: linear-gradient(135deg, #10b981, #059669);
-  color: #022c22;
-  padding: 0.15rem 0.5rem;
+  color: #ffffff;
+  padding: 0.15rem 0.55rem;
   border-radius: 9999px;
   font-size: 0.7rem;
   font-weight: 700;
@@ -143,8 +173,8 @@ code, pre, .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco
   gap: 0.65rem;
   padding: 0.6rem 0.8rem;
   border-radius: 0.55rem;
-  color: #a7f3d0;
-  opacity: 0.82;
+  color: var(--nav-text);
+  opacity: 0.85;
   font-weight: 500;
   margin-bottom: 0.25rem;
   transition: background 0.15s, color 0.15s, opacity 0.15s;
@@ -152,22 +182,23 @@ code, pre, .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco
 .nav-link:hover {
   background: var(--surface-2);
   text-decoration: none;
-  color: #fff;
+  color: var(--heading);
   opacity: 1;
 }
 .nav-link.active {
   background: var(--primary-soft);
   border: 1px solid rgba(16, 185, 129, 0.35);
-  color: #34d399;
+  color: var(--primary);
   font-weight: 600;
   opacity: 1;
 }
 
 .topbar {
-  background: rgba(4, 11, 9, 0.85);
+  background: var(--topbar-bg);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border);
-  padding: 0.85rem 1.5rem;
+  height: 3.5rem;
+  padding: 0 1.5rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -183,9 +214,9 @@ code, pre, .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco
   border: 1px solid var(--border);
   border-radius: 0.85rem;
   padding: 1.25rem;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
 }
-.card-title { font-size: 1rem; font-weight: 600; margin: 0 0 0.75rem; color: #f0fdf4; }
+.card-title { font-size: 1rem; font-weight: 600; margin: 0 0 0.75rem; color: var(--heading); }
 
 /* Buttons */
 .btn {
@@ -207,7 +238,7 @@ code, pre, .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco
 .btn-sm { padding: 0.34rem 0.65rem; font-size: 0.76rem; }
 .btn-primary {
   background: linear-gradient(135deg, #10b981, #059669);
-  color: #022c22;
+  color: #ffffff;
   box-shadow: 0 2px 10px rgba(16, 185, 129, 0.25);
 }
 .btn-success { background: #10b981; color: #022c22; }
@@ -228,12 +259,12 @@ code, pre, .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco
 .badge-danger { background: rgba(239, 68, 68, 0.18); color: #f87171; }
 .badge-warning { background: rgba(245, 158, 11, 0.18); color: #fbbf24; }
 .badge-info { background: rgba(16, 185, 129, 0.15); color: #6ee7b7; }
-.badge-secondary { background: var(--surface-2); color: #a7f3d0; }
+.badge-secondary { background: var(--surface-2); color: var(--nav-text); }
 
 /* Inputs */
 .input, .select, .textarea {
   width: 100%;
-  background: #050e0b;
+  background: var(--input-bg);
   border: 1px solid var(--border);
   border-radius: 0.55rem;
   color: var(--text);
@@ -247,7 +278,7 @@ code, pre, .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco
   border-color: var(--primary);
   box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18);
 }
-.label { display: block; font-size: 0.8rem; font-weight: 600; color: #a7f3d0; margin-bottom: 0.3rem; }
+.label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--nav-text); margin-bottom: 0.3rem; }
 
 /* Tables */
 .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
@@ -261,17 +292,17 @@ th, td {
 th { color: var(--muted); font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
 tr:hover td { background: rgba(16, 185, 129, 0.03); }
 
-.progress { width: 100%; height: 0.5rem; background: #050e0b; border-radius: 9999px; overflow: hidden; margin-top: 0.5rem; }
+.progress { width: 100%; height: 0.5rem; background: var(--input-bg); border-radius: 9999px; overflow: hidden; margin-top: 0.5rem; }
 .progress-bar { height: 100%; background: linear-gradient(90deg, #10b981, #34d399); border-radius: 9999px; }
 
 .log-box {
-  background: #030907;
+  background: var(--log-bg);
   border: 1px solid var(--border);
   border-radius: 0.55rem;
   padding: 0.85rem;
   font-family: ui-monospace, monospace;
   font-size: 0.78rem;
-  color: #d1fae5;
+  color: var(--log-text);
   max-height: 22rem;
   overflow: auto;
   white-space: pre-wrap;

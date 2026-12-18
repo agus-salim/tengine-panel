@@ -4,6 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{{.Title}} — Tengine Panel</title>
+  <script>
+    (function(){
+      const t = localStorage.getItem('tengine_panel_theme') || 'dark';
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
   <link rel="stylesheet" href="/assets/css/app.css" />
 </head>
 <body>
@@ -14,7 +20,7 @@
       <span>Tengine Panel</span>
       <span class="brand-badge">v{{.Version}}</span>
     </div>
-    <nav class="flex-1">
+    <nav class="sidebar-nav">
       <a href="/" class="nav-link {{if eq .Active "dashboard"}}active{{end}}"><i data-lucide="layout-dashboard"></i> Dashboard</a>
       <a href="/sites" class="nav-link {{if eq .Active "sites"}}active{{end}}"><i data-lucide="globe"></i> Manajemen Situs</a>
       <a href="/apps" class="nav-link {{if eq .Active "apps"}}active{{end}}"><i data-lucide="package"></i> Aplikasi</a>
@@ -25,7 +31,7 @@
       <a href="/settings" class="nav-link {{if eq .Active "settings"}}active{{end}}"><i data-lucide="settings"></i> Pengaturan &amp; Audit</a>
     </nav>
     <div class="text-xs text-muted p-4">
-      <div>Login: <strong style="color:#fff">{{.Username}}</strong></div>
+      <div>Login: <strong style="color:var(--heading)">{{.Username}}</strong></div>
       <form method="POST" action="/logout" class="mt-2">
         <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
         <button type="submit" class="btn btn-secondary btn-sm w-full"><i data-lucide="log-out" data-size="14"></i> Keluar</button>
@@ -38,7 +44,12 @@
         <button class="btn btn-secondary btn-sm" onclick="toggleSidebar()" id="menuBtn" aria-label="Menu"><i data-lucide="menu"></i></button>
         <h1 class="text-lg font-bold" style="margin:0">{{.Title}}</h1>
       </div>
-      <div class="text-xs text-muted topbar-meta">Debian / Ubuntu &bull; Tengine Web Server</div>
+      <div class="flex items-center gap-3">
+        <div class="text-xs text-muted topbar-meta">Debian / Ubuntu &bull; Tengine Web Server</div>
+        <button type="button" id="themeToggleBtn" class="btn btn-secondary btn-sm" onclick="toggleTheme()" title="Ganti Tema Light/Dark" aria-label="Ganti Tema">
+          <i data-lucide="sun" data-size="15"></i>
+        </button>
+      </div>
     </header>
     <main class="p-6 flex-1">
       {{if .Flash}}<div class="alert alert-success">{{.Flash}}</div>{{end}}

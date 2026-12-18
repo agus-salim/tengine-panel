@@ -50,3 +50,24 @@ function toggleSidebar(forceState) {
   sb.classList.toggle('open', open);
   if (bd) bd.classList.toggle('open', open);
 }
+
+function updateThemeIcon(theme) {
+  const btn = document.getElementById('themeToggleBtn');
+  if (!btn) return;
+  const icon = theme === 'light' ? 'moon' : 'sun';
+  btn.innerHTML = `<i data-lucide="${icon}" data-size="15"></i>`;
+  if (typeof renderLucideIcons === 'function') renderLucideIcons();
+}
+
+function toggleTheme() {
+  const cur = document.documentElement.getAttribute('data-theme') || 'dark';
+  const next = cur === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  localStorage.setItem('tengine_panel_theme', next);
+  updateThemeIcon(next);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const cur = document.documentElement.getAttribute('data-theme') || 'dark';
+  updateThemeIcon(cur);
+});
