@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/user"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -135,7 +137,11 @@ func (m *Manager) WriteText(relPath, content string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(target, []byte(content), 0o644)
+	if err := os.WriteFile(target, []byte(content), 0o644); err != nil {
+		return err
+	}
+	chownWebData(target)
+	return nil
 }
 
 func (m *Manager) CreateDir(relPath string) error {
@@ -143,7 +149,11 @@ func (m *Manager) CreateDir(relPath string) error {
 	if err != nil {
 		return err
 	}
-	return os.MkdirAll(target, 0o755)
+	if err := os.MkdirAll(target, 0o755); err != nil {
+		return err
+	}
+	chownWebData(target)
+	return nil
 }
 
 func (m *Manager) CreateFile(relPath string) error {
@@ -154,7 +164,11 @@ func (m *Manager) CreateFile(relPath string) error {
 	if _, err := os.Stat(target); err == nil {
 		return errors.New("file sudah ada")
 	}
-	return os.WriteFile(target, []byte(""), 0o644)
+	if err := os.WriteFile(target, []byte(""), 0o644); err != nil {
+		return err
+	}
+	chownWebData(target)
+	return nil
 }
 
 func (m *Manager) Rename(oldRel, newRel string) error {
@@ -215,9 +229,13 @@ func (m *Manager) SaveUpload(dirRel, filename string, r io.Reader) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	_, err = io.Copy(f, r)
-	return err
+	_, copyErr := io.Copy(f, r)
+	_ = f.Close()
+	if copyErr != nil {
+		return copyErr
+	}
+	chownWebData(target)
+	return nil
 }
 
 // Compress creates a .zip or .tar.gz archive from one or more relative paths.
@@ -346,13 +364,61 @@ func (m *Manager) Extract(archiveRel, destDirRel string) error {
 	}
 
 	lower := strings.ToLower(src)
+	var exErr error
 	if strings.HasSuffix(lower, ".zip") {
-		return extractZip(src, dst)
+		exErr = extractZip(src, dst)
+	} else if strings.HasSuffix(lower, ".tar.gz") || strings.HasSuffix(lower, ".tgz") {
+		exErr = extractTarGz(src, dst)
+	} else {
+		return errors.New("format arsip tidak didukung (gunakan .zip atau .tar.gz)")
 	}
-	if strings.HasSuffix(lower, ".tar.gz") || strings.HasSuffix(lower, ".tgz") {
-		return extractTarGz(src, dst)
+	if exErr != nil {
+		return exErr
 	}
-	return errors.New("format arsip tidak didukung (gunakan .zip atau .tar.gz)")
+	_ = m.FixPermissions(destDirRel)
+	return nil
+}
+
+// FixPermissions recursively sets www-data:www-data ownership and standard 0755/0644 modes.
+func (m *Manager) FixPermissions(relPath string) error {
+	target, err := m.Resolve(relPath)
+	if err != nil {
+		return err
+	}
+	uid, gid, ok := lookupWebDataIDs()
+	return filepath.Walk(target, func(path string, info os.FileInfo, wErr error) error {
+		if wErr != nil {
+			return nil
+		}
+		if info.IsDir() {
+			_ = os.Chmod(path, 0o755)
+		} else {
+			_ = os.Chmod(path, 0o644)
+		}
+		if ok {
+			_ = os.Chown(path, uid, gid)
+		}
+		return nil
+	})
+}
+
+func lookupWebDataIDs() (int, int, bool) {
+	u, err := user.Lookup("www-data")
+	if err != nil {
+		return 0, 0, false
+	}
+	uid, err1 := strconv.Atoi(u.Uid)
+	gid, err2 := strconv.Atoi(u.Gid)
+	if err1 != nil || err2 != nil {
+		return 0, 0, false
+	}
+	return uid, gid, true
+}
+
+func chownWebData(path string) {
+	if uid, gid, ok := lookupWebDataIDs(); ok {
+		_ = os.Chown(path, uid, gid)
+	}
 }
 
 func extractZip(src, dst string) error {

@@ -14,6 +14,7 @@
       </div>
     </div>
     <div class="flex items-center gap-2" style="flex-wrap:wrap">
+      <button class="btn btn-secondary btn-sm" onclick="fixPerms()" title="Setel kepemilikan www-data & permission 755/644">Fix Permission</button>
       <button class="btn btn-secondary btn-sm" onclick="createItem('dir')">+ Folder</button>
       <button class="btn btn-secondary btn-sm" onclick="createItem('file')">+ File</button>
       <form method="POST" action="/files/upload" enctype="multipart/form-data" class="flex items-center gap-2">
@@ -202,6 +203,13 @@ document.querySelectorAll('.drop-target').forEach(target => {
   });
 });
 
+async function fixPerms() {
+  try {
+    const res = await apiPost('/api/files/fix-permissions', { path: curDir });
+    showToast(res.message || 'Permission diperbaiki');
+    setTimeout(() => location.reload(), 600);
+  } catch (e) { showToast(e.message, true); }
+}
 async function createItem(type) {
   const name = prompt(type === 'dir' ? 'Nama folder baru:' : 'Nama file baru:');
   if (!name) return;
