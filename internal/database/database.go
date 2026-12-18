@@ -303,3 +303,65 @@ func runPostgresInDB(dbName, query string) (string, error) {
 	}
 	return out, nil
 }
+
+// ExportDatabase dumps a database to SQL text.
+func ExportDatabase(engine, dbName string) ([]byte, error) {
+	if err := ValidateIdent(dbName); err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+
+	var cmd *exec.Cmd
+	switch engine {
+	case "mariadb":
+		bin := "mariadb-dump"
+		if _, err := exec.LookPath(bin); err != nil {
+			bin = "mysqldump"
+		}
+		cmd = exec.CommandContext(ctx, bin, "--single-transaction", dbName)
+	case "postgresql":
+		cmd = exec.CommandContext(ctx, "su", "-", "postgres", "-c", fmt.Sprintf("pg_dump -d %s", dbName))
+	default:
+		return nil, errors.New("engine database tidak didukung")
+	}
+
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return nil, fmt.Errorf("%w: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	return stdout.Bytes(), nil
+}
+
+// ImportDatabase restores SQL text into a database.
+func ImportDatabase(engine, dbName string, sqlData []byte) error {
+	if err := ValidateIdent(dbName); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+
+	var cmd *exec.Cmd
+	switch engine {
+	case "mariadb":
+		bin := "mariadb"
+		if _, err := exec.LookPath(bin); err != nil {
+			bin = "mysql"
+		}
+		cmd = exec.CommandContext(ctx, bin, dbName)
+	case "postgresql":
+		cmd = exec.CommandContext(ctx, "su", "-", "postgres", "-c", fmt.Sprintf("psql -v ON_ERROR_STOP=1 -d %s", dbName))
+	default:
+		return errors.New("engine database tidak didukung")
+	}
+
+	cmd.Stdin = bytes.NewReader(sqlData)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("%w: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	return nil
+}

@@ -7,9 +7,14 @@
         <h2 class="card-title" style="margin:0">
           {{if .SiteDomain}}Database Situs: <span class="font-mono">{{.SiteDomain}}</span>{{else}}Buat Database &amp; User Baru{{end}}
         </h2>
-        <div class="text-xs text-muted">Buat database, ubah password user, atau hapus database untuk situs ini.</div>
+        <div class="text-xs text-muted">Buat, impor/ekspor, kelola via Adminer, ubah password user, atau hapus database.</div>
       </div>
-      <a href="/sites" class="btn btn-secondary btn-sm">&larr; Kembali ke Manajemen Situs</a>
+      <div class="flex items-center gap-2">
+        {{if not .AdminerInstalled}}
+        <a href="/apps" class="btn btn-secondary btn-sm"><i data-lucide="package" data-size="14"></i> Pasang Adminer</a>
+        {{end}}
+        <a href="/sites" class="btn btn-secondary btn-sm">&larr; Kembali ke Manajemen Situs</a>
+      </div>
     </div>
 
     <form method="POST" action="/databases/create" class="grid grid-cols-4 gap-4">
@@ -63,9 +68,20 @@
             <td class="font-mono text-xs">127.0.0.1:{{if eq .Engine "mariadb"}}3306{{else}}5432{{end}}</td>
             <td class="text-right">
               <div class="flex items-center gap-2" style="justify-content:flex-end">
+                {{if $.AdminerInstalled}}
+                <a href="/databases/adminer?engine={{.Engine}}&db_name={{.DBName}}" target="_blank" class="btn btn-primary btn-sm" title="Kelola di Adminer (Auto-Login)">
+                  <i data-lucide="external-link" data-size="14"></i>
+                </a>
+                {{end}}
+                <button type="button" class="btn btn-secondary btn-sm" title="Impor SQL" onclick="openImportModal('{{.Engine}}','{{.DBName}}')">
+                  <i data-lucide="upload" data-size="14"></i>
+                </button>
+                <a href="/databases/export?engine={{.Engine}}&db_name={{.DBName}}" class="btn btn-secondary btn-sm" title="Ekspor SQL">
+                  <i data-lucide="download" data-size="14"></i>
+                </a>
                 {{if .DBUser}}
-                <button type="button" class="btn btn-secondary btn-sm" onclick="openPassModal('{{.Engine}}','{{.DBUser}}')">
-                  <i data-lucide="lock" data-size="14"></i> Edit Password
+                <button type="button" class="btn btn-secondary btn-sm" title="Edit Password" onclick="openPassModal('{{.Engine}}','{{.DBUser}}')">
+                  <i data-lucide="lock" data-size="14"></i>
                 </button>
                 {{end}}
                 <form method="POST" action="/databases/delete" style="display:inline" onsubmit="return confirm('Hapus database {{.DBName}}?')">
@@ -73,7 +89,7 @@
                   <input type="hidden" name="site" value="{{$.SiteDomain}}" />
                   <input type="hidden" name="engine" value="{{.Engine}}" />
                   <input type="hidden" name="db_name" value="{{.DBName}}" />
-                  <button type="submit" class="btn btn-danger btn-sm"><i data-lucide="trash-2" data-size="14"></i> Hapus</button>
+                  <button type="submit" class="btn btn-danger btn-sm" title="Hapus Database"><i data-lucide="trash-2" data-size="14"></i></button>
                 </form>
               </div>
             </td>
@@ -113,13 +129,21 @@
               <td class="font-mono">{{.}}</td>
               <td class="text-right">
                 {{if ne . "postgres"}}
-                <form method="POST" action="/databases/delete" style="display:inline" onsubmit="return confirm('Hapus database {{.}}?')">
-                  <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}" />
-                  <input type="hidden" name="site" value="{{$.SiteDomain}}" />
-                  <input type="hidden" name="engine" value="{{$eng}}" />
-                  <input type="hidden" name="db_name" value="{{.}}" />
-                  <button type="submit" class="btn btn-danger btn-sm">Hapus</button>
-                </form>
+                <div class="flex items-center gap-2" style="justify-content:flex-end">
+                  <button type="button" class="btn btn-secondary btn-sm" title="Impor SQL" onclick="openImportModal('{{$eng}}','{{.}}')">
+                    <i data-lucide="upload" data-size="14"></i>
+                  </button>
+                  <a href="/databases/export?engine={{$eng}}&db_name={{.}}" class="btn btn-secondary btn-sm" title="Ekspor SQL">
+                    <i data-lucide="download" data-size="14"></i>
+                  </a>
+                  <form method="POST" action="/databases/delete" style="display:inline" onsubmit="return confirm('Hapus database {{.}}?')">
+                    <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}" />
+                    <input type="hidden" name="site" value="{{$.SiteDomain}}" />
+                    <input type="hidden" name="engine" value="{{$eng}}" />
+                    <input type="hidden" name="db_name" value="{{.}}" />
+                    <button type="submit" class="btn btn-danger btn-sm" title="Hapus Database"><i data-lucide="trash-2" data-size="14"></i></button>
+                  </form>
+                </div>
                 {{else}}
                 <span class="text-xs text-muted">sistem</span>
                 {{end}}
@@ -142,14 +166,16 @@
               <td class="font-mono">{{.}}</td>
               <td class="text-right">
                 <div class="flex items-center gap-2" style="justify-content:flex-end">
-                  <button type="button" class="btn btn-secondary btn-sm" onclick="openPassModal('{{$eng}}','{{.}}')">Edit Password</button>
+                  <button type="button" class="btn btn-secondary btn-sm" title="Edit Password" onclick="openPassModal('{{$eng}}','{{.}}')">
+                    <i data-lucide="lock" data-size="14"></i>
+                  </button>
                   {{if and (ne . "postgres") (ne . "root@localhost")}}
                   <form method="POST" action="/databases/delete-user" style="display:inline" onsubmit="return confirm('Hapus user {{.}}?')">
                     <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}" />
                     <input type="hidden" name="site" value="{{$.SiteDomain}}" />
                     <input type="hidden" name="engine" value="{{$eng}}" />
                     <input type="hidden" name="username" value="{{.}}" />
-                    <button type="submit" class="btn btn-danger btn-sm">Hapus</button>
+                    <button type="submit" class="btn btn-danger btn-sm" title="Hapus User"><i data-lucide="trash-2" data-size="14"></i></button>
                   </form>
                   {{end}}
                 </div>
@@ -191,6 +217,31 @@
   </div>
 </div>
 
+<!-- Modal Impor SQL -->
+<div id="importModal" style="display:none;position:fixed;inset:0;z-index:100;background:rgba(2,6,23,0.75);align-items:center;justify-content:center;padding:1rem">
+  <div class="card w-full max-w-md">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="card-title" style="margin:0">Impor Database (.sql)</h2>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closeImportModal()"><i data-lucide="x" data-size="15"></i></button>
+    </div>
+    <form method="POST" action="/databases/import" enctype="multipart/form-data" class="flex flex-col gap-4">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
+      <input type="hidden" name="site" value="{{.SiteDomain}}" />
+      <input type="hidden" id="im_engine" name="engine" />
+      <input type="hidden" id="im_db" name="db_name" />
+      <div class="text-sm">Target Database: <strong id="im_db_label" class="font-mono"></strong></div>
+      <div>
+        <label class="label">Pilih File SQL (.sql)</label>
+        <input class="input" type="file" name="sql_file" accept=".sql" required />
+      </div>
+      <div class="flex gap-2" style="justify-content:flex-end">
+        <button type="button" class="btn btn-secondary" onclick="closeImportModal()">Batal</button>
+        <button type="submit" class="btn btn-primary">Impor Sekarang</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <script>
 const passModal = document.getElementById('passModal');
 function openPassModal(engine, username) {
@@ -199,12 +250,18 @@ function openPassModal(engine, username) {
   document.getElementById('pm_user_label').textContent = username + ' (' + engine + ')';
   passModal.style.display = 'flex';
 }
-function closePassModal() {
-  passModal.style.display = 'none';
+function closePassModal() { passModal.style.display = 'none'; }
+passModal.addEventListener('click', e => { if (e.target === passModal) closePassModal(); });
+
+const importModal = document.getElementById('importModal');
+function openImportModal(engine, dbName) {
+  document.getElementById('im_engine').value = engine;
+  document.getElementById('im_db').value = dbName;
+  document.getElementById('im_db_label').textContent = dbName + ' (' + engine + ')';
+  importModal.style.display = 'flex';
 }
-passModal.addEventListener('click', e => {
-  if (e.target === passModal) closePassModal();
-});
+function closeImportModal() { importModal.style.display = 'none'; }
+importModal.addEventListener('click', e => { if (e.target === importModal) closeImportModal(); });
 </script>
 
 {{template "footer" .}}

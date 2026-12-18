@@ -55,6 +55,7 @@ func (m *Manager) ListApps() []AppInfo {
 		detectBin("nginx", "Nginx Web Server", "webserver", "Alternatif web server ringan langsung dari repo apt Debian/Ubuntu", "nginx", "-v"),
 		detectBin("mariadb", "MariaDB Server", "database", "Database SQL kompatibel MySQL (port 3306)", "mariadbd", "--version"),
 		detectBin("postgresql", "PostgreSQL", "database", "Database relasional tingkat lanjut (port 5432)", "psql", "--version"),
+		detectAdminer(),
 		detectBin("certbot", "Certbot (Let's Encrypt)", "ssl", "ACME client untuk menerbitkan dan memperbarui sertifikat SSL gratis", "certbot", "--version"),
 		detectPHP("8.1"),
 		detectPHP("8.2"),
@@ -72,6 +73,25 @@ func detectBin(id, name, cat, desc, bin, verFlag string) AppInfo {
 		out, _ := exec.CommandContext(ctx, bin, verFlag).CombinedOutput()
 		line := strings.Split(strings.TrimSpace(string(out)), "\n")[0]
 		info.Version = line
+	}
+	return info
+}
+
+func IsAdminerInstalled() bool {
+	_, err := os.Stat("/var/www/_adminer/index.php")
+	return err == nil
+}
+
+func detectAdminer() AppInfo {
+	info := AppInfo{
+		ID:          "adminer",
+		Name:        "Adminer (Web DB Manager)",
+		Category:    "database",
+		Description: "Antarmuka web ringan untuk mengelola PostgreSQL & MariaDB (auto-login per situs)",
+	}
+	if IsAdminerInstalled() {
+		info.Installed = true
+		info.Version = "latest (PHP)"
 	}
 	return info
 }
@@ -168,6 +188,8 @@ func buildScript(appID, action string) (string, error) {
 			return "apt-get remove -y postgresql postgresql-contrib && apt-get autoremove -y", nil
 		case "certbot":
 			return "apt-get remove -y certbot && apt-get autoremove -y", nil
+		case "adminer":
+			return "rm -rf /var/www/_adminer /etc/tengine/sites-enabled/_adminer.conf /etc/tengine/sites-available/_adminer.conf && systemctl reload tengine || true", nil
 		case "php8.1", "php8.2", "php8.3", "php8.4":
 			return fmt.Sprintf("apt-get remove -y '%s*' && apt-get autoremove -y", appID), nil
 		default:
@@ -187,6 +209,8 @@ func buildScript(appID, action string) (string, error) {
 		return "apt-get update && apt-get install -y postgresql postgresql-contrib && systemctl enable --now postgresql", nil
 	case "certbot":
 		return "apt-get update && apt-get install -y certbot", nil
+	case "adminer":
+		return adminerInstallScript, nil
 	case "php8.1", "php8.2", "php8.3", "php8.4":
 		return phpInstallScript(appID), nil
 	default:
@@ -317,4 +341,49 @@ fi
 systemctl daemon-reload
 systemctl enable tengine
 systemctl restart tengine
+`
+
+const adminerInstallScript = `set -e
+mkdir -p /var/www/_adminer
+curl -fsSL "https://www.adminer.org/latest.php" -o /var/www/_adminer/index.php
+chown -R www-data:www-data /var/www/_adminer
+
+PHP_SOCK="$(ls /run/php/php*-fpm.sock 2>/dev/null | sort -V | tail -n1 || true)"
+if [ -z "$PHP_SOCK" ]; then
+  echo "PHP-FPM socket tidak ditemukan. Pasang PHP terlebih dahulu." >&2
+  exit 1
+fi
+
+mkdir -p /etc/tengine/sites-available /etc/tengine/sites-enabled
+cat <<EOF > /etc/tengine/sites-available/_adminer.conf
+server {
+    listen 127.0.0.1:8444;
+    server_name localhost;
+    root /var/www/_adminer;
+    index index.php;
+
+    location /_adminer/ {
+        alias /var/www/_adminer/;
+        index index.php;
+        try_files \$uri \$uri/ /_adminer/index.php?\$args;
+    }
+
+    location ~ ^/_adminer/(.+\.php)$ {
+        alias /var/www/_adminer/\$1;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME /var/www/_adminer/\$1;
+        fastcgi_pass unix:${PHP_SOCK};
+    }
+
+    location ~ \.php$ {
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME \$document_root\$fastcgi_script_name;
+        fastcgi_pass unix:${PHP_SOCK};
+    }
+}
+EOF
+
+ln -sf /etc/tengine/sites-available/_adminer.conf /etc/tengine/sites-enabled/_adminer.conf
+tengine -t
+systemctl reload tengine
 `

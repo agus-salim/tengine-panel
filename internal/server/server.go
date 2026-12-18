@@ -3,9 +3,12 @@ package server
 import (
 	"encoding/json"
 	"fmt"
+	"html"
 	"html/template"
+	"io"
 	"io/fs"
 	"net/http"
+	"net/http/httputil"
 	"net/url"
 	"path/filepath"
 	"strconv"
@@ -106,6 +109,10 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/databases/delete", s.auth.RequireAuth(s.handleDatabaseDelete))
 	s.mux.HandleFunc("/databases/delete-user", s.auth.RequireAuth(s.handleDatabaseDeleteUser))
 	s.mux.HandleFunc("/databases/update-password", s.auth.RequireAuth(s.handleDatabaseUpdatePassword))
+	s.mux.HandleFunc("/databases/export", s.auth.RequireAuth(s.handleDatabaseExport))
+	s.mux.HandleFunc("/databases/import", s.auth.RequireAuth(s.handleDatabaseImport))
+	s.mux.HandleFunc("/databases/adminer", s.auth.RequireAuth(s.handleDatabaseAdminer))
+	s.mux.HandleFunc("/_adminer/", s.handleAdminerProxy)
 
 	s.mux.HandleFunc("/ssl", s.auth.RequireAuth(s.handleSSL))
 	s.mux.HandleFunc("/ssl/issue", s.auth.RequireAuth(s.handleSSLIssue))
@@ -353,6 +360,7 @@ func (s *Server) handleDatabases(w http.ResponseWriter, r *http.Request) {
 	data["SuggestedDB"] = suggested
 	siteDBs, _ := s.store.ListSiteDatabases(siteDomain)
 	data["SiteDatabases"] = siteDBs
+	data["AdminerInstalled"] = apps.IsAdminerInstalled()
 	data["Engines"] = []database.EngineStatus{
 		database.GetMariaDBStatus(),
 		database.GetPostgresStatus(),
@@ -389,7 +397,7 @@ func (s *Server) handleDatabaseCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if site != "" {
-		_ = s.store.AddSiteDatabase(site, engine, dbName, dbUser)
+		_ = s.store.AddSiteDatabase(site, engine, dbName, dbUser, dbPass)
 	}
 	msg := "Database " + dbName + " berhasil dibuat."
 	if generated {
@@ -428,7 +436,90 @@ func (s *Server) handleDatabaseUpdatePassword(w http.ResponseWriter, r *http.Req
 		http.Redirect(w, r, dbRedirectURL(site, "error", err.Error()), http.StatusSeeOther)
 		return
 	}
+	_ = s.store.UpdateSiteDatabasePassword(engine, username, newPass)
 	http.Redirect(w, r, dbRedirectURL(site, "flash", "Password user "+username+" berhasil diperbarui."), http.StatusSeeOther)
+}
+
+func (s *Server) handleDatabaseExport(w http.ResponseWriter, r *http.Request) {
+	engine := r.URL.Query().Get("engine")
+	dbName := r.URL.Query().Get("db_name")
+	data, err := database.ExportDatabase(engine, dbName)
+	if err != nil {
+		http.Error(w, "Gagal ekspor database: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Type", "application/sql")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", dbName+".sql"))
+	_, _ = w.Write(data)
+}
+
+func (s *Server) handleDatabaseImport(w http.ResponseWriter, r *http.Request) {
+	site := strings.TrimSpace(r.FormValue("site"))
+	engine := r.FormValue("engine")
+	dbName := r.FormValue("db_name")
+	if err := r.ParseMultipartForm(64 << 20); err != nil {
+		http.Redirect(w, r, dbRedirectURL(site, "error", err.Error()), http.StatusSeeOther)
+		return
+	}
+	f, _, err := r.FormFile("sql_file")
+	if err != nil {
+		http.Redirect(w, r, dbRedirectURL(site, "error", err.Error()), http.StatusSeeOther)
+		return
+	}
+	defer f.Close()
+	sqlBytes, err := io.ReadAll(io.LimitReader(f, 64<<20))
+	if err != nil {
+		http.Redirect(w, r, dbRedirectURL(site, "error", err.Error()), http.StatusSeeOther)
+		return
+	}
+	if err := database.ImportDatabase(engine, dbName, sqlBytes); err != nil {
+		http.Redirect(w, r, dbRedirectURL(site, "error", err.Error()), http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, dbRedirectURL(site, "flash", "Database "+dbName+" berhasil diimpor."), http.StatusSeeOther)
+}
+
+func (s *Server) handleDatabaseAdminer(w http.ResponseWriter, r *http.Request) {
+	if !apps.IsAdminerInstalled() {
+		http.Error(w, "Adminer belum terpasang. Pasang terlebih dahulu di menu Aplikasi.", http.StatusNotFound)
+		return
+	}
+	engine := r.URL.Query().Get("engine")
+	dbName := r.URL.Query().Get("db_name")
+	rec, err := s.store.GetSiteDatabase(engine, dbName)
+	if err != nil {
+		http.Error(w, "Database tidak ditemukan", http.StatusNotFound)
+		return
+	}
+	driver := "pgsql"
+	if engine == "mariadb" {
+		driver = "server"
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = fmt.Fprintf(w, `<!DOCTYPE html><html><body onload="document.forms[0].submit()">
+<form method="POST" action="/_adminer/">
+<input type="hidden" name="auth[driver]" value="%s" />
+<input type="hidden" name="auth[server]" value="127.0.0.1" />
+<input type="hidden" name="auth[username]" value="%s" />
+<input type="hidden" name="auth[password]" value="%s" />
+<input type="hidden" name="auth[db]" value="%s" />
+<noscript><button type="submit">Masuk ke Adminer</button></noscript>
+</form></body></html>`,
+		html.EscapeString(driver),
+		html.EscapeString(rec.DBUser),
+		html.EscapeString(rec.DBPass),
+		html.EscapeString(rec.DBName),
+	)
+}
+
+func (s *Server) handleAdminerProxy(w http.ResponseWriter, r *http.Request) {
+	if s.auth.GetSession(r) == nil {
+		http.Redirect(w, r, "/login", http.StatusSeeOther)
+		return
+	}
+	target, _ := url.Parse("http://127.0.0.1:8444")
+	proxy := httputil.NewSingleHostReverseProxy(target)
+	proxy.ServeHTTP(w, r)
 }
 
 // --- SSL ---

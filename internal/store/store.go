@@ -160,12 +160,16 @@ CREATE TABLE IF NOT EXISTS site_databases (
 	engine TEXT NOT NULL,
 	db_name TEXT NOT NULL,
 	db_user TEXT NOT NULL DEFAULT '',
+	db_pass TEXT NOT NULL DEFAULT '',
 	created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	UNIQUE(engine, db_name)
 );
 `
-	_, err := s.db.Exec(schema)
-	return err
+	if _, err := s.db.Exec(schema); err != nil {
+		return err
+	}
+	_, _ = s.db.Exec(`ALTER TABLE site_databases ADD COLUMN db_pass TEXT NOT NULL DEFAULT ''`)
+	return nil
 }
 
 // --- Users ---
@@ -418,17 +422,35 @@ type SiteDatabase struct {
 	Engine    string    `json:"engine"`
 	DBName    string    `json:"db_name"`
 	DBUser    string    `json:"db_user"`
+	DBPass    string    `json:"db_pass"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
-func (s *Store) AddSiteDatabase(domain, engine, dbName, dbUser string) error {
+func (s *Store) AddSiteDatabase(domain, engine, dbName, dbUser, dbPass string) error {
 	_, err := s.db.Exec(`
-		INSERT INTO site_databases (domain, engine, db_name, db_user)
-		VALUES (?, ?, ?, ?)
-		ON CONFLICT(engine, db_name) DO UPDATE SET domain = excluded.domain, db_user = excluded.db_user`,
-		domain, engine, dbName, dbUser,
+		INSERT INTO site_databases (domain, engine, db_name, db_user, db_pass)
+		VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT(engine, db_name) DO UPDATE SET domain = excluded.domain, db_user = excluded.db_user, db_pass = excluded.db_pass`,
+		domain, engine, dbName, dbUser, dbPass,
 	)
 	return err
+}
+
+func (s *Store) UpdateSiteDatabasePassword(engine, dbUser, newPass string) error {
+	_, err := s.db.Exec(`UPDATE site_databases SET db_pass = ? WHERE engine = ? AND db_user = ?`, newPass, engine, dbUser)
+	return err
+}
+
+func (s *Store) GetSiteDatabase(engine, dbName string) (*SiteDatabase, error) {
+	d := &SiteDatabase{}
+	err := s.db.QueryRow(`
+		SELECT id, domain, engine, db_name, db_user, db_pass, created_at
+		FROM site_databases WHERE engine = ? AND db_name = ?`, engine, dbName,
+	).Scan(&d.ID, &d.Domain, &d.Engine, &d.DBName, &d.DBUser, &d.DBPass, &d.CreatedAt)
+	if err != nil {
+		return nil, err
+	}
+	return d, nil
 }
 
 func (s *Store) ListSiteDatabases(domain string) ([]SiteDatabase, error) {
@@ -436,11 +458,11 @@ func (s *Store) ListSiteDatabases(domain string) ([]SiteDatabase, error) {
 	var err error
 	if domain != "" {
 		rows, err = s.db.Query(`
-			SELECT id, domain, engine, db_name, db_user, created_at
+			SELECT id, domain, engine, db_name, db_user, db_pass, created_at
 			FROM site_databases WHERE domain = ? ORDER BY created_at DESC`, domain)
 	} else {
 		rows, err = s.db.Query(`
-			SELECT id, domain, engine, db_name, db_user, created_at
+			SELECT id, domain, engine, db_name, db_user, db_pass, created_at
 			FROM site_databases ORDER BY created_at DESC`)
 	}
 	if err != nil {
@@ -451,7 +473,7 @@ func (s *Store) ListSiteDatabases(domain string) ([]SiteDatabase, error) {
 	var list []SiteDatabase
 	for rows.Next() {
 		var d SiteDatabase
-		if err := rows.Scan(&d.ID, &d.Domain, &d.Engine, &d.DBName, &d.DBUser, &d.CreatedAt); err != nil {
+		if err := rows.Scan(&d.ID, &d.Domain, &d.Engine, &d.DBName, &d.DBUser, &d.DBPass, &d.CreatedAt); err != nil {
 			return nil, err
 		}
 		list = append(list, d)
