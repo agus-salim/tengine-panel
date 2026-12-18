@@ -17,13 +17,13 @@
       <button class="btn btn-secondary btn-sm" onclick="fixPerms()" title="Setel kepemilikan www-data & permission 755/644">Fix Permission</button>
       <button class="btn btn-secondary btn-sm" onclick="createItem('dir')">+ Folder</button>
       <button class="btn btn-secondary btn-sm" onclick="createItem('file')">+ File</button>
-      <form method="POST" action="/files/upload" enctype="multipart/form-data" class="flex items-center gap-2" style="flex-wrap:wrap">
+      <form id="toolbarUploadForm" method="POST" action="/files/upload" enctype="multipart/form-data" class="flex items-center gap-2" style="flex-wrap:wrap" onsubmit="return handleToolbarUpload(event)">
         <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
         <input type="hidden" name="dir" value="{{.CurrentPath}}" />
         <label class="btn btn-secondary btn-sm" style="margin:0">
           <i data-lucide="file-text" data-size="14"></i>
           <span id="chosenFileName">Pilih File</span>
-          <input type="file" name="file" multiple required style="display:none"
+          <input id="toolbarFileInput" type="file" name="file" multiple required style="display:none"
                  onchange="document.getElementById('chosenFileName').textContent = this.files.length > 1 ? this.files.length + ' file dipilih' : (this.files[0]?.name || 'Pilih File')" />
         </label>
         <button type="submit" class="btn btn-primary btn-sm"><i data-lucide="upload" data-size="14"></i> Upload</button>
@@ -38,6 +38,15 @@
     <span>Tarik &amp; lepas (Drag &amp; Drop) file ke sini untuk mengunggah, atau klik untuk memilih banyak file</span>
   </div>
   <div id="dropStatus" class="text-xs text-muted mt-2">Mendukung multi-file upload &bull; Anda juga bisa drag file/folder ke baris folder tujuan untuk memindahkan</div>
+  <div id="uploadProgressWrap" style="display:none;margin-top:0.85rem">
+    <div class="flex items-center justify-between text-xs font-semibold mb-2">
+      <span id="uploadProgressLabel">Mengunggah...</span>
+      <span id="uploadProgressPct">0%</span>
+    </div>
+    <div class="progress" style="height:0.65rem">
+      <div id="uploadProgressBar" class="progress-bar" style="width:0%;transition:width 0.15s ease"></div>
+    </div>
+  </div>
   <input id="dropFileInput" type="file" multiple style="display:none" />
 </div>
 
@@ -228,19 +237,76 @@ dropZone.addEventListener('drop', e => {
   uploadFiles(e.dataTransfer.files);
 });
 
-async function uploadFiles(fileList) {
+function handleToolbarUpload(e) {
+  e.preventDefault();
+  const inp = document.getElementById('toolbarFileInput');
+  if (!inp || !inp.files || inp.files.length === 0) {
+    showToast('Pilih minimal satu file', true);
+    return false;
+  }
+  uploadFiles(inp.files);
+  return false;
+}
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+function uploadFiles(fileList) {
   const fd = new FormData();
   fd.append('dir', curDir);
   for (const f of fileList) fd.append('files', f);
-  dropStatus.textContent = `Mengunggah ${fileList.length} file...`;
-  try {
-    const res = await apiPost('/api/files/upload', fd);
-    showToast(`${res.count || fileList.length} file berhasil diunggah!`);
-    location.reload();
-  } catch (e) {
-    dropStatus.textContent = 'Gagal mengunggah: ' + e.message;
-    showToast(e.message, true);
-  }
+
+  const wrap = document.getElementById('uploadProgressWrap');
+  const bar = document.getElementById('uploadProgressBar');
+  const label = document.getElementById('uploadProgressLabel');
+  const pctEl = document.getElementById('uploadProgressPct');
+
+  wrap.style.display = 'block';
+  bar.style.width = '0%';
+  bar.style.background = 'linear-gradient(90deg, #10b981, #34d399)';
+  label.textContent = `Mengunggah ${fileList.length} file...`;
+  pctEl.textContent = '0%';
+  dropStatus.textContent = 'Sedang mengunggah, jangan tutup halaman...';
+
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', '/api/files/upload', true);
+  xhr.setRequestHeader('X-CSRF-Token', getCSRFToken());
+
+  xhr.upload.onprogress = (ev) => {
+    if (!ev.lengthComputable) return;
+    const pct = Math.round((ev.loaded / ev.total) * 100);
+    bar.style.width = pct + '%';
+    pctEl.textContent = pct + '%';
+    label.textContent = `Mengunggah ${fileList.length} file (${formatBytes(ev.loaded)} / ${formatBytes(ev.total)})`;
+  };
+
+  xhr.onload = () => {
+    let res = {};
+    try { res = JSON.parse(xhr.responseText); } catch (_) {}
+    if (xhr.status >= 200 && xhr.status < 300) {
+      bar.style.width = '100%';
+      pctEl.textContent = '100%';
+      label.textContent = 'Upload selesai!';
+      showToast(`${res.count || fileList.length} file berhasil diunggah!`);
+      setTimeout(() => location.reload(), 500);
+    } else {
+      const msg = res.error || xhr.responseText || 'Upload gagal';
+      bar.style.background = 'var(--danger)';
+      dropStatus.textContent = 'Gagal mengunggah: ' + msg;
+      showToast(msg, true);
+    }
+  };
+
+  xhr.onerror = () => {
+    bar.style.background = 'var(--danger)';
+    dropStatus.textContent = 'Gagal mengunggah: koneksi terputus';
+    showToast('Gagal mengunggah: koneksi terputus', true);
+  };
+
+  xhr.send(fd);
 }
 
 // --- Drag & Drop Move between rows/folders ---
