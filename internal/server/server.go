@@ -136,6 +136,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/api/files/delete", s.auth.RequireAuth(s.apiFileDelete))
 	s.mux.HandleFunc("/api/files/compress", s.auth.RequireAuth(s.apiFileCompress))
 	s.mux.HandleFunc("/api/files/extract", s.auth.RequireAuth(s.apiFileExtract))
+	s.mux.HandleFunc("/api/files/upload", s.auth.RequireAuth(s.apiFileUpload))
 	s.mux.HandleFunc("/api/backups/gdrive/test", s.auth.RequireAuth(s.apiGDriveTest))
 }
 
@@ -800,6 +801,36 @@ func (s *Server) apiFileExtract(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) apiFileUpload(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseMultipartForm(128 << 20); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	dir := r.FormValue("dir")
+	files := r.MultipartForm.File["files"]
+	if len(files) == 0 {
+		files = r.MultipartForm.File["file"]
+	}
+	if len(files) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "tidak ada file yang diunggah"})
+		return
+	}
+	for _, hdr := range files {
+		f, err := hdr.Open()
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		saveErr := s.fm.SaveUpload(dir, hdr.Filename, f)
+		_ = f.Close()
+		if saveErr != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": saveErr.Error()})
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "count": len(files)})
 }
 
 func (s *Server) apiGDriveTest(w http.ResponseWriter, r *http.Request) {

@@ -6,7 +6,10 @@
       <div class="text-xs text-muted">Root Direktori: <span class="font-mono">{{.Root}}</span></div>
       <div class="text-sm font-semibold mt-2">Lokasi: <span class="font-mono">/{{.CurrentPath}}</span>
         {{if .CurrentPath}}
-          <a href="/files?path={{.ParentPath}}" class="btn btn-secondary btn-sm" style="margin-left:0.5rem">&uarr; Naik</a>
+          <a href="/files?path={{.ParentPath}}"
+             class="btn btn-secondary btn-sm drop-target"
+             data-target-dir="{{.ParentPath}}"
+             style="margin-left:0.5rem">&uarr; Naik</a>
         {{end}}
       </div>
     </div>
@@ -16,11 +19,20 @@
       <form method="POST" action="/files/upload" enctype="multipart/form-data" class="flex items-center gap-2">
         <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
         <input type="hidden" name="dir" value="{{.CurrentPath}}" />
-        <input type="file" name="file" required class="text-xs" />
+        <input type="file" name="file" multiple required class="text-xs" />
         <button type="submit" class="btn btn-primary btn-sm">Upload</button>
       </form>
     </div>
   </div>
+</div>
+
+<div id="dropZone" class="card mb-4" style="border:2px dashed var(--border);text-align:center;padding:1.25rem;cursor:pointer;transition:border-color .15s,background .15s">
+  <div class="flex items-center justify-center gap-2 text-sm font-semibold">
+    <i data-lucide="upload"></i>
+    <span>Tarik &amp; lepas (Drag &amp; Drop) file ke sini untuk mengunggah, atau klik untuk memilih banyak file</span>
+  </div>
+  <div id="dropStatus" class="text-xs text-muted mt-2">Mendukung multi-file upload &bull; Anda juga bisa drag file/folder ke baris folder tujuan untuk memindahkan</div>
+  <input id="dropFileInput" type="file" multiple style="display:none" />
 </div>
 
 {{if .EditFile}}
@@ -63,7 +75,11 @@
       </thead>
       <tbody>
         {{range .Entries}}
-        <tr>
+        <tr draggable="true"
+            data-rel="{{.RelPath}}"
+            data-name="{{.Name}}"
+            class="{{if .IsDir}}drop-target{{end}}"
+            {{if .IsDir}}data-target-dir="{{.RelPath}}"{{end}}>
           <td><input type="checkbox" class="fchk" value="{{.RelPath}}" /></td>
           <td>
             {{if .IsDir}}
@@ -95,6 +111,97 @@
 
 <script>
 const curDir = "{{.CurrentPath}}";
+
+// --- Drag & Drop Upload ---
+const dropZone = document.getElementById('dropZone');
+const dropInput = document.getElementById('dropFileInput');
+const dropStatus = document.getElementById('dropStatus');
+
+dropZone.addEventListener('click', () => dropInput.click());
+dropInput.addEventListener('change', () => {
+  if (dropInput.files.length > 0) uploadFiles(dropInput.files);
+});
+
+['dragenter', 'dragover'].forEach(evt => {
+  dropZone.addEventListener(evt, e => {
+    if (!e.dataTransfer.types.includes('Files')) return;
+    e.preventDefault();
+    dropZone.style.borderColor = 'var(--primary)';
+    dropZone.style.background = 'rgba(14, 165, 233, 0.08)';
+  });
+});
+['dragleave', 'drop'].forEach(evt => {
+  dropZone.addEventListener(evt, e => {
+    dropZone.style.borderColor = 'var(--border)';
+    dropZone.style.background = '';
+  });
+});
+dropZone.addEventListener('drop', e => {
+  if (!e.dataTransfer.files || e.dataTransfer.files.length === 0) return;
+  e.preventDefault();
+  uploadFiles(e.dataTransfer.files);
+});
+
+async function uploadFiles(fileList) {
+  const fd = new FormData();
+  fd.append('dir', curDir);
+  for (const f of fileList) fd.append('files', f);
+  dropStatus.textContent = `Mengunggah ${fileList.length} file...`;
+  try {
+    const res = await apiPost('/api/files/upload', fd);
+    showToast(`${res.count || fileList.length} file berhasil diunggah!`);
+    location.reload();
+  } catch (e) {
+    dropStatus.textContent = 'Gagal mengunggah: ' + e.message;
+    showToast(e.message, true);
+  }
+}
+
+// --- Drag & Drop Move between rows/folders ---
+let draggedRel = null;
+let draggedName = null;
+
+document.querySelectorAll('tr[draggable="true"]').forEach(row => {
+  row.addEventListener('dragstart', e => {
+    draggedRel = row.dataset.rel;
+    draggedName = row.dataset.name;
+    e.dataTransfer.setData('text/plain', draggedRel);
+    row.style.opacity = '0.5';
+  });
+  row.addEventListener('dragend', () => {
+    row.style.opacity = '';
+    draggedRel = null;
+    draggedName = null;
+  });
+});
+
+document.querySelectorAll('.drop-target').forEach(target => {
+  target.addEventListener('dragover', e => {
+    if (!draggedRel || target.dataset.targetDir === draggedRel) return;
+    e.preventDefault();
+    target.style.outline = '2px dashed var(--primary)';
+  });
+  target.addEventListener('dragleave', () => {
+    target.style.outline = '';
+  });
+  target.addEventListener('drop', async e => {
+    target.style.outline = '';
+    if (!draggedRel) return;
+    const destDir = target.dataset.targetDir;
+    if (destDir === draggedRel) return;
+    e.preventDefault();
+    const newPath = destDir ? (destDir + '/' + draggedName) : draggedName;
+    if (newPath === draggedRel) return;
+    try {
+      await apiPost('/api/files/rename', { old_path: draggedRel, new_path: newPath });
+      showToast(`Dipindahkan ke /${destDir}`);
+      location.reload();
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+});
+
 async function createItem(type) {
   const name = prompt(type === 'dir' ? 'Nama folder baru:' : 'Nama file baru:');
   if (!name) return;
