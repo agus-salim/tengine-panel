@@ -11,10 +11,16 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
-var safeServiceRe = regexp.MustCompile(`^[a-zA-Z0-9._@-]+$`)
+var (
+	safeServiceRe = regexp.MustCompile(`^[a-zA-Z0-9._@-]+$`)
+	cpuMu         sync.Mutex
+	prevCPUIdle   uint64
+	prevCPUTotal  uint64
+)
 
 // AllowedServices restricts systemctl operations to known, safe service prefixes.
 var AllowedServices = map[string]bool{
@@ -39,6 +45,7 @@ type Stats struct {
 	Load5        string  `json:"load_5"`
 	Load15       string  `json:"load_15"`
 	CPUCores     int     `json:"cpu_cores"`
+	CPUPercent   float64 `json:"cpu_percent"`
 	MemTotalMB   uint64  `json:"mem_total_mb"`
 	MemUsedMB    uint64  `json:"mem_used_mb"`
 	MemPercent   float64 `json:"mem_percent"`
@@ -91,6 +98,7 @@ func GetStats() Stats {
 		Uptime:   readUptime(),
 	}
 	st.Load1, st.Load5, st.Load15 = readLoadAvg()
+	st.CPUPercent = readCPUPercent()
 	st.MemTotalMB, st.MemUsedMB, st.MemPercent = readMemInfo()
 	st.DiskTotalGB, st.DiskUsedGB, st.DiskPercent = readDiskUsage("/")
 	if out, err := RunCommand(3*time.Second, "uname", "-r"); err == nil && out != "" {
@@ -147,6 +155,50 @@ func readLoadAvg() (string, string, string) {
 		return "0.00", "0.00", "0.00"
 	}
 	return f[0], f[1], f[2]
+}
+
+func readCPUPercent() float64 {
+	data, err := os.ReadFile("/proc/stat")
+	if err != nil {
+		return 0
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		if !strings.HasPrefix(line, "cpu ") {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) < 5 {
+			break
+		}
+		var total, idle uint64
+		for i := 1; i < len(fields); i++ {
+			v, _ := strconv.ParseUint(fields[i], 10, 64)
+			total += v
+			if i == 4 || i == 5 { // idle + iowait
+				idle += v
+			}
+		}
+		cpuMu.Lock()
+		defer cpuMu.Unlock()
+		if prevCPUTotal == 0 || total <= prevCPUTotal {
+			prevCPUTotal = total
+			prevCPUIdle = idle
+			return 0
+		}
+		deltaTotal := total - prevCPUTotal
+		deltaIdle := idle - prevCPUIdle
+		prevCPUTotal = total
+		prevCPUIdle = idle
+		if deltaTotal == 0 {
+			return 0
+		}
+		pct := (float64(deltaTotal-deltaIdle) / float64(deltaTotal)) * 100
+		if pct < 0 {
+			return 0
+		}
+		return pct
+	}
+	return 0
 }
 
 func readMemInfo() (totalMB, usedMB uint64, pct float64) {

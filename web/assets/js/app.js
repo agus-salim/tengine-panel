@@ -70,7 +70,24 @@ function toggleTheme() {
 document.addEventListener('DOMContentLoaded', () => {
   const cur = document.documentElement.getAttribute('data-theme') || 'light';
   updateThemeIcon(cur);
+  if (document.getElementById('navCpu')) {
+    setInterval(refreshNavStats, 5000);
+  }
 });
+
+async function refreshNavStats() {
+  try {
+    const resp = await fetch('/api/stats');
+    if (!resp.ok) return;
+    const st = await resp.json();
+    const cpu = document.getElementById('navCpu');
+    const ram = document.getElementById('navRam');
+    const disk = document.getElementById('navDisk');
+    if (cpu) cpu.textContent = Number(st.cpu_percent || 0).toFixed(1) + '%';
+    if (ram) ram.textContent = `${st.mem_used_mb} / ${st.mem_total_mb} MB`;
+    if (disk) disk.textContent = `${Number(st.disk_used_gb || 0).toFixed(1)} / ${Number(st.disk_total_gb || 0).toFixed(1)} GB`;
+  } catch (_) {}
+}
 
 let _pendingConfirmForm = null;
 function confirmForm(form, title, message) {

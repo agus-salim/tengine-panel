@@ -139,6 +139,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/api/panel/update", s.auth.RequireAuth(s.apiSelfUpdate))
 
 	// JSON APIs
+	s.mux.HandleFunc("/api/stats", s.auth.RequireAuth(s.apiStats))
 	s.mux.HandleFunc("/api/service", s.auth.RequireAuth(s.apiServiceControl))
 	s.mux.HandleFunc("/api/tengine/test", s.auth.RequireAuth(s.apiTengineTest))
 	s.mux.HandleFunc("/api/files/create", s.auth.RequireAuth(s.apiFileCreate))
@@ -169,6 +170,7 @@ func (s *Server) baseData(r *http.Request, title, active string) map[string]any 
 		"Username":  username,
 		"CSRFToken": csrf,
 		"Version":   s.version,
+		"NavStats":  system.GetStats(),
 		"Flash":     r.URL.Query().Get("flash"),
 		"Error":     r.URL.Query().Get("error"),
 	}
@@ -875,6 +877,10 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 }
 
 // --- JSON APIs ---
+
+func (s *Server) apiStats(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, system.GetStats())
+}
 
 func (s *Server) apiServiceControl(w http.ResponseWriter, r *http.Request) {
 	var req struct {
