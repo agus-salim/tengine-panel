@@ -208,7 +208,7 @@ func readMemInfo() (totalMB, usedMB uint64, pct float64) {
 	if err != nil {
 		return 0, 0, 0
 	}
-	var totalKB, availKB uint64
+	var totalKB, freeKB, availKB, buffersKB, cachedKB, sReclaimKB, shmemKB uint64
 	for _, line := range strings.Split(string(data), "\n") {
 		parts := strings.Fields(line)
 		if len(parts) < 2 {
@@ -218,14 +218,31 @@ func readMemInfo() (totalMB, usedMB uint64, pct float64) {
 		switch parts[0] {
 		case "MemTotal:":
 			totalKB = val
+		case "MemFree:":
+			freeKB = val
 		case "MemAvailable:":
 			availKB = val
+		case "Buffers:":
+			buffersKB = val
+		case "Cached:":
+			cachedKB = val
+		case "SReclaimable:":
+			sReclaimKB = val
+		case "Shmem:":
+			shmemKB = val
 		}
 	}
 	if totalKB == 0 {
 		return 0, 0, 0
 	}
-	usedKB := totalKB - availKB
+	// Match htop's used memory calculation: MemTotal - MemFree - Buffers - Cached - SReclaimable + Shmem
+	reclaimable := freeKB + buffersKB + cachedKB + sReclaimKB
+	var usedKB uint64
+	if reclaimable > shmemKB && totalKB > (reclaimable-shmemKB) {
+		usedKB = totalKB - (reclaimable - shmemKB)
+	} else {
+		usedKB = totalKB - availKB
+	}
 	totalMB = totalKB / 1024
 	usedMB = usedKB / 1024
 	pct = (float64(usedKB) / float64(totalKB)) * 100
