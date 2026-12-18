@@ -286,6 +286,7 @@ func (s *Server) handleSiteSave(w http.ResponseWriter, r *http.Request) {
 		PHPVersion:  r.FormValue("php_version"),
 		ProxyPass:   strings.TrimSpace(r.FormValue("proxy_pass")),
 		RewriteMode: r.FormValue("rewrite_mode"),
+		CustomRules: r.FormValue("custom_rules"),
 		Enabled:     r.FormValue("enabled") == "1",
 	}
 	if existing != nil {

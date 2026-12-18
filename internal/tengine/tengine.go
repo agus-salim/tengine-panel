@@ -249,6 +249,14 @@ func (m *Manager) renderLocationBlock(site *store.Site) string {
         try_files $uri $uri/ /index.php?$query_string;
     }
 `)
+	case "php_clean":
+		b.WriteString(`    location / {
+        try_files $uri $uri/ @php_clean;
+    }
+    location @php_clean {
+        rewrite ^/(.+?)/?$ /$1.php last;
+    }
+`)
 	default:
 		b.WriteString(`    location / {
         try_files $uri $uri/ =404;

@@ -52,7 +52,16 @@
           <td class="text-right">
             <div class="flex items-center gap-2" style="justify-content:flex-end">
               <button type="button" class="btn btn-secondary btn-sm" title="Edit Situs"
-                      onclick="openEditSiteModal('{{.Domain}}','{{.Aliases}}','{{.SiteType}}','{{.PHPVersion}}','{{.RewriteMode}}','{{.ProxyPass}}','{{.RootPath}}',{{.Enabled}})">
+                      data-domain="{{.Domain}}"
+                      data-aliases="{{.Aliases}}"
+                      data-site-type="{{.SiteType}}"
+                      data-php-version="{{.PHPVersion}}"
+                      data-rewrite-mode="{{.RewriteMode}}"
+                      data-proxy-pass="{{.ProxyPass}}"
+                      data-root-path="{{.RootPath}}"
+                      data-custom-rules="{{.CustomRules}}"
+                      data-enabled="{{.Enabled}}"
+                      onclick="openEditSiteModal(this)">
                 <i data-lucide="pencil" data-size="14"></i>
               </button>
               <a class="btn btn-secondary btn-sm" title="Kelola Database" href="/databases?site={{.Domain}}">
@@ -120,6 +129,7 @@
         <label class="label">Mode Rewrite</label>
         <select class="select" id="f_rewrite_mode" name="rewrite_mode">
           <option value="default">Default</option>
+          <option value="php_clean">PHP Clean URL (Tanpa .php)</option>
           <option value="laravel">Laravel / Symfony</option>
           <option value="wordpress">WordPress</option>
           <option value="spa">SPA (History Mode)</option>
@@ -132,6 +142,10 @@
       <div style="grid-column: span 2">
         <label class="label">Document Root (opsional)</label>
         <input class="input" id="f_root_path" name="root_path" placeholder="/var/www/domain/public" />
+      </div>
+      <div style="grid-column: span 2">
+        <label class="label">Custom Rules Tengine / Nginx (opsional, pengganti .htaccess)</label>
+        <textarea class="textarea font-mono text-xs" id="f_custom_rules" name="custom_rules" rows="6" placeholder="# Contoh:&#10;location ^~ /config/ { deny all; }"></textarea>
       </div>
       <div class="flex items-center justify-between" style="grid-column: span 2;padding-top:0.5rem">
         <label class="flex items-center gap-2 text-sm">
@@ -160,22 +174,25 @@ function openAddSiteModal() {
   document.getElementById('f_rewrite_mode').value = 'default';
   document.getElementById('f_proxy_pass').value = '';
   document.getElementById('f_root_path').value = '';
+  document.getElementById('f_custom_rules').value = '';
   document.getElementById('f_enabled').checked = true;
   siteModal.style.display = 'flex';
 }
 
-function openEditSiteModal(domain, aliases, siteType, phpVersion, rewriteMode, proxyPass, rootPath, enabled) {
-  document.getElementById('siteModalTitle').textContent = 'Edit Situs: ' + domain;
+function openEditSiteModal(btn) {
+  const d = btn.dataset;
+  document.getElementById('siteModalTitle').textContent = 'Edit Situs: ' + d.domain;
   const dom = document.getElementById('f_domain');
-  dom.value = domain;
+  dom.value = d.domain;
   dom.readOnly = true;
-  document.getElementById('f_aliases').value = aliases || '';
-  document.getElementById('f_site_type').value = siteType || 'php';
-  document.getElementById('f_php_version').value = phpVersion || '';
-  document.getElementById('f_rewrite_mode').value = rewriteMode || 'default';
-  document.getElementById('f_proxy_pass').value = proxyPass || '';
-  document.getElementById('f_root_path').value = rootPath || '';
-  document.getElementById('f_enabled').checked = !!enabled;
+  document.getElementById('f_aliases').value = d.aliases || '';
+  document.getElementById('f_site_type').value = d.siteType || 'php';
+  document.getElementById('f_php_version').value = d.phpVersion || '';
+  document.getElementById('f_rewrite_mode').value = d.rewriteMode || 'default';
+  document.getElementById('f_proxy_pass').value = d.proxyPass || '';
+  document.getElementById('f_root_path').value = d.rootPath || '';
+  document.getElementById('f_custom_rules').value = d.customRules || '';
+  document.getElementById('f_enabled').checked = (d.enabled === 'true');
   siteModal.style.display = 'flex';
 }
 
