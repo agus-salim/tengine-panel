@@ -108,8 +108,10 @@ apt-get install -y postgresql postgresql-contrib
 systemctl enable --now postgresql
 
 echo "[5/7] Mengunduh $BIN_NAME ($VERSION)..."
-curl -fsSL "$DL_URL" -o /usr/local/bin/tengine-panel
-chmod +x /usr/local/bin/tengine-panel
+TMP_BIN="/usr/local/bin/tengine-panel.new"
+curl -fsSL "$DL_URL" -o "$TMP_BIN"
+chmod +x "$TMP_BIN"
+mv -f "$TMP_BIN" /usr/local/bin/tengine-panel
 
 echo "[6/7] Menyiapkan direktori konfigurasi dan data..."
 mkdir -p /etc/tengine-panel /var/lib/tengine-panel /var/backups/tengine-panel /var/www
@@ -135,7 +137,8 @@ fi
 echo "[7/7] Memasang service systemd tengine-panel..."
 curl -fsSL "https://raw.githubusercontent.com/$REPO/main/deploy/tengine-panel.service" -o /etc/systemd/system/tengine-panel.service
 systemctl daemon-reload
-systemctl enable --now tengine-panel
+systemctl enable tengine-panel
+systemctl restart tengine-panel
 
 echo "===================================================="
 echo "Instalasi selesai! (Tengine + PHP-FPM + PostgreSQL + tengine-panel)"
