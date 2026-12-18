@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Login — Tengine Panel</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/img/logo.svg" />
   <script>
     (function(){
       const t = localStorage.getItem('tengine_panel_theme') || 'light';
@@ -15,9 +16,12 @@
 <body class="min-h-screen flex items-center justify-center p-4">
   <div class="card w-full max-w-md p-6">
     <div class="flex items-center justify-between mb-6">
-      <div>
-        <h1 class="text-xl font-bold" style="margin:0">Tengine Panel</h1>
-        <p class="text-xs text-muted" style="margin:0.25rem 0 0">VPS &amp; Hosting Control Panel</p>
+      <div class="flex items-center gap-3">
+        <img src="/assets/img/logo.svg" alt="Tengine Panel" width="36" height="36" style="border-radius:8px;flex-shrink:0" />
+        <div>
+          <h1 class="text-xl font-bold" style="margin:0">Tengine Panel</h1>
+          <p class="text-xs text-muted" style="margin:0.15rem 0 0">VPS &amp; Hosting Control Panel</p>
+        </div>
       </div>
       <span class="brand-badge">v{{.Version}}</span>
     </div>
