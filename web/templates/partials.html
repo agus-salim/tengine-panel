@@ -8,7 +8,8 @@
 </head>
 <body>
 <div class="min-h-screen flex">
-  <aside class="sidebar">
+  <div id="sidebarBackdrop" class="sidebar-backdrop" onclick="toggleSidebar(false)"></div>
+  <aside id="appSidebar" class="sidebar">
     <div class="brand">
       <span>Tengine Panel</span>
       <span class="brand-badge">v{{.Version}}</span>
@@ -34,10 +35,10 @@
   <div class="flex-1 flex flex-col">
     <header class="topbar">
       <div class="flex items-center gap-3">
-        <button class="btn btn-secondary btn-sm" onclick="toggleSidebar()" style="display:none" id="menuBtn"><i data-lucide="menu"></i></button>
+        <button class="btn btn-secondary btn-sm" onclick="toggleSidebar()" id="menuBtn" aria-label="Menu"><i data-lucide="menu"></i></button>
         <h1 class="text-lg font-bold" style="margin:0">{{.Title}}</h1>
       </div>
-      <div class="text-xs text-muted">Debian / Ubuntu &bull; Tengine Web Server</div>
+      <div class="text-xs text-muted topbar-meta">Debian / Ubuntu &bull; Tengine Web Server</div>
     </header>
     <main class="p-6 flex-1">
       {{if .Flash}}<div class="alert alert-success">{{.Flash}}</div>{{end}}

@@ -42,7 +42,11 @@ async function controlService(service, action) {
   }
 }
 
-function toggleSidebar() {
-  const sb = document.querySelector('.sidebar');
-  if (sb) sb.classList.toggle('open');
+function toggleSidebar(forceState) {
+  const sb = document.getElementById('appSidebar') || document.querySelector('.sidebar');
+  const bd = document.getElementById('sidebarBackdrop');
+  if (!sb) return;
+  const open = typeof forceState === 'boolean' ? forceState : !sb.classList.contains('open');
+  sb.classList.toggle('open', open);
+  if (bd) bd.classList.toggle('open', open);
 }
