@@ -261,6 +261,35 @@ code, pre, .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco
 .badge-info { background: rgba(16, 185, 129, 0.15); color: #6ee7b7; }
 .badge-secondary { background: var(--surface-2); color: var(--nav-text); }
 
+[data-theme="light"] .badge-success,
+[data-theme="light"] .badge-info {
+  background: #d1fae5;
+  color: #065f46;
+}
+[data-theme="light"] .badge-warning {
+  background: #fef3c7;
+  color: #92400e;
+}
+[data-theme="light"] .badge-danger {
+  background: #fee2e2;
+  color: #991b1b;
+}
+[data-theme="light"] .badge-secondary {
+  background: #ecfdf5;
+  color: #064e3b;
+  border: 1px solid #cbead9;
+}
+[data-theme="light"] .alert-success {
+  background: #d1fae5;
+  border-color: #6ee7b7;
+  color: #065f46;
+}
+[data-theme="light"] .alert-error {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+
 /* Inputs */
 .input, .select, .textarea {
   width: 100%;
