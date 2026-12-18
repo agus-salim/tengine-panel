@@ -147,6 +147,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/api/files/extract", s.auth.RequireAuth(s.apiFileExtract))
 	s.mux.HandleFunc("/api/files/upload", s.auth.RequireAuth(s.apiFileUpload))
 	s.mux.HandleFunc("/api/files/fix-permissions", s.auth.RequireAuth(s.apiFileFixPermissions))
+	s.mux.HandleFunc("/api/files/chmod", s.auth.RequireAuth(s.apiFileChmod))
 	s.mux.HandleFunc("/api/backups/gdrive/test", s.auth.RequireAuth(s.apiGDriveTest))
 }
 
@@ -1020,6 +1021,23 @@ func (s *Server) apiFileFixPermissions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "Permission & kepemilikan www-data berhasil diperbaiki."})
+}
+
+func (s *Server) apiFileChmod(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Paths     []string `json:"paths"`
+		Mode      string   `json:"mode"`
+		Recursive bool     `json:"recursive"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if err := s.fm.Chmod(req.Paths, req.Mode, req.Recursive); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "Permission berhasil diperbarui ke " + req.Mode})
 }
 
 func (s *Server) apiGDriveTest(w http.ResponseWriter, r *http.Request) {

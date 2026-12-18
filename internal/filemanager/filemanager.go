@@ -402,6 +402,47 @@ func (m *Manager) FixPermissions(relPath string) error {
 	})
 }
 
+// Chmod updates Unix permissions (octal e.g. "0755" or "644") on one or more jailed paths.
+func (m *Manager) Chmod(relPaths []string, modeStr string, recursive bool) error {
+	if len(relPaths) == 0 {
+		return errors.New("pilih minimal satu file atau folder")
+	}
+	modeStr = strings.TrimSpace(modeStr)
+	if len(modeStr) < 3 || len(modeStr) > 4 {
+		return errors.New("format permission harus 3 atau 4 digit oktal (misal 755 atau 0644)")
+	}
+	val, err := strconv.ParseUint(modeStr, 8, 32)
+	if err != nil {
+		return errors.New("nilai permission oktal tidak valid")
+	}
+	mode := os.FileMode(val)
+
+	for _, rp := range relPaths {
+		target, err := m.Resolve(rp)
+		if err != nil {
+			return err
+		}
+		if target == m.root {
+			return errors.New("tidak dapat mengubah permission root")
+		}
+		if recursive {
+			if err := filepath.Walk(target, func(path string, info os.FileInfo, wErr error) error {
+				if wErr != nil {
+					return wErr
+				}
+				return os.Chmod(path, mode)
+			}); err != nil {
+				return err
+			}
+		} else {
+			if err := os.Chmod(target, mode); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func lookupWebDataIDs() (int, int, bool) {
 	u, err := user.Lookup("www-data")
 	if err != nil {

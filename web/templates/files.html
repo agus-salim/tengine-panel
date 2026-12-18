@@ -72,6 +72,9 @@
   <div class="flex items-center justify-between mb-4" style="flex-wrap:wrap;gap:0.5rem">
     <h2 class="card-title" style="margin:0">Isi Direktori</h2>
     <div class="flex items-center gap-2" style="flex-wrap:wrap">
+      <button type="button" id="btnBulkChmod" class="btn btn-secondary btn-sm" style="display:none" onclick="openChmodSelected()">
+        <i data-lucide="lock" data-size="14"></i> Permission (<span id="selectedChmodCount">0</span>)
+      </button>
       <button type="button" id="btnBulkDelete" class="btn btn-danger btn-sm" style="display:none" onclick="deleteSelected()">
         <i data-lucide="trash-2" data-size="14"></i> Hapus (<span id="selectedCount">0</span>)
       </button>
@@ -112,12 +115,13 @@
           <td class="text-right">
             <div class="flex items-center gap-2" style="justify-content:flex-end">
               {{if not .IsDir}}
-                <a href="/files?path={{$.CurrentPath}}&edit={{.RelPath}}" class="btn btn-secondary btn-sm">Edit</a>
-                <a href="/files/download?path={{.RelPath}}" class="btn btn-secondary btn-sm">Unduh</a>
+                <a href="/files?path={{$.CurrentPath}}&edit={{.RelPath}}" class="btn btn-secondary btn-sm" title="Edit File"><i data-lucide="pencil" data-size="14"></i></a>
+                <a href="/files/download?path={{.RelPath}}" class="btn btn-secondary btn-sm" title="Unduh File"><i data-lucide="download" data-size="14"></i></a>
               {{end}}
+              <button class="btn btn-secondary btn-sm" title="Ubah Permission" onclick="openChmodSingle('{{.RelPath}}', {{.IsDir}})"><i data-lucide="lock" data-size="14"></i></button>
               <button class="btn btn-secondary btn-sm" onclick="renameItem('{{.RelPath}}')">Rename</button>
               <button class="btn btn-secondary btn-sm" onclick="extractItem('{{.RelPath}}')">Extract</button>
-              <button class="btn btn-danger btn-sm" onclick="deleteItem('{{.RelPath}}')">Hapus</button>
+              <button class="btn btn-danger btn-sm" title="Hapus" onclick="deleteItem('{{.RelPath}}')"><i data-lucide="trash-2" data-size="14"></i></button>
             </div>
           </td>
         </tr>
@@ -126,6 +130,34 @@
         {{end}}
       </tbody>
     </table>
+  </div>
+</div>
+
+<!-- Modal Ubah Permission (chmod) -->
+<div id="chmodModal" style="display:none;position:fixed;inset:0;z-index:115;background:rgba(2,12,9,0.72);backdrop-filter:blur(2px);align-items:center;justify-content:center;padding:1rem">
+  <div class="card w-full max-w-md">
+    <div class="flex items-center justify-between mb-3">
+      <h2 class="card-title" style="margin:0">Ubah Permission (chmod)</h2>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closeChmodModal()"><i data-lucide="x" data-size="15"></i></button>
+    </div>
+    <p id="chmodTargetDesc" class="text-xs text-muted mb-3"></p>
+    <div class="mb-3">
+      <label class="label">Mode Oktal (contoh: 755, 644, 775)</label>
+      <input id="chmodModeInput" class="input font-mono" type="text" value="0755" maxlength="4" />
+    </div>
+    <div class="flex gap-2 mb-4" style="flex-wrap:wrap">
+      <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('chmodModeInput').value='0755'">0755 (Folder)</button>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('chmodModeInput').value='0644'">0644 (File)</button>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('chmodModeInput').value='0775'">0775</button>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('chmodModeInput').value='0777'">0777</button>
+    </div>
+    <label class="flex items-center gap-2 text-sm mb-4">
+      <input id="chmodRecursive" type="checkbox" /> Terapkan ke seluruh sub-folder &amp; file (rekursif)
+    </label>
+    <div class="flex gap-2" style="justify-content:flex-end">
+      <button type="button" class="btn btn-secondary" onclick="closeChmodModal()">Batal</button>
+      <button type="button" class="btn btn-primary" onclick="submitChmod()">Simpan Permission</button>
+    </div>
   </div>
 </div>
 
@@ -198,13 +230,50 @@ function updateSelectionUI() {
   const checked = document.querySelectorAll('.fchk:checked');
   const all = document.querySelectorAll('.fchk');
   const btn = document.getElementById('btnBulkDelete');
+  const btnChmod = document.getElementById('btnBulkChmod');
   const countEl = document.getElementById('selectedCount');
+  const chmodCountEl = document.getElementById('selectedChmodCount');
   const chkAll = document.getElementById('chkAll');
   countEl.textContent = checked.length;
+  chmodCountEl.textContent = checked.length;
   btn.style.display = checked.length > 0 ? 'inline-flex' : 'none';
+  btnChmod.style.display = checked.length > 0 ? 'inline-flex' : 'none';
   if (chkAll && all.length > 0) {
     chkAll.checked = checked.length === all.length;
   }
+}
+
+let chmodPaths = [];
+const chmodModal = document.getElementById('chmodModal');
+function openChmodSingle(relPath, isDir) {
+  chmodPaths = [relPath];
+  document.getElementById('chmodTargetDesc').textContent = 'Target: ' + relPath;
+  document.getElementById('chmodModeInput').value = isDir ? '0755' : '0644';
+  document.getElementById('chmodRecursive').checked = false;
+  chmodModal.style.display = 'flex';
+}
+function openChmodSelected() {
+  const paths = Array.from(document.querySelectorAll('.fchk:checked')).map(c => c.value);
+  if (paths.length === 0) return showToast('Pilih minimal satu file/folder', true);
+  chmodPaths = paths;
+  document.getElementById('chmodTargetDesc').textContent = `Target: ${paths.length} item terpilih`;
+  document.getElementById('chmodModeInput').value = '0755';
+  document.getElementById('chmodRecursive').checked = false;
+  chmodModal.style.display = 'flex';
+}
+function closeChmodModal() { chmodModal.style.display = 'none'; }
+chmodModal.addEventListener('click', e => { if (e.target === chmodModal) closeChmodModal(); });
+
+async function submitChmod() {
+  const mode = document.getElementById('chmodModeInput').value.trim();
+  const recursive = document.getElementById('chmodRecursive').checked;
+  if (!mode) return showToast('Masukkan mode permission', true);
+  closeChmodModal();
+  try {
+    const res = await apiPost('/api/files/chmod', { paths: chmodPaths, mode, recursive });
+    showToast(res.message || 'Permission diperbarui');
+    setTimeout(() => location.reload(), 500);
+  } catch (e) { showToast(e.message, true); }
 }
 
 // --- Drag & Drop Upload ---
