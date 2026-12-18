@@ -149,6 +149,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/api/files/upload", s.auth.RequireAuth(s.apiFileUpload))
 	s.mux.HandleFunc("/api/files/fix-permissions", s.auth.RequireAuth(s.apiFileFixPermissions))
 	s.mux.HandleFunc("/api/files/chmod", s.auth.RequireAuth(s.apiFileChmod))
+	s.mux.HandleFunc("/api/files/move", s.auth.RequireAuth(s.apiFileMove))
 	s.mux.HandleFunc("/api/backups/gdrive/test", s.auth.RequireAuth(s.apiGDriveTest))
 	s.mux.HandleFunc("/api/backups/gdrive/create-folder", s.auth.RequireAuth(s.apiGDriveCreateFolder))
 	s.mux.HandleFunc("/api/backups/gdrive/device-code", s.auth.RequireAuth(s.apiGDriveDeviceCode))
@@ -1046,6 +1047,22 @@ func (s *Server) apiFileChmod(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "Permission berhasil diperbarui ke " + req.Mode})
+}
+
+func (s *Server) apiFileMove(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Paths   []string `json:"paths"`
+		DestDir string   `json:"dest_dir"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if err := s.fm.Move(req.Paths, req.DestDir); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": fmt.Sprintf("%d item berhasil dipindahkan", len(req.Paths))})
 }
 
 func (s *Server) apiGDriveTest(w http.ResponseWriter, r *http.Request) {

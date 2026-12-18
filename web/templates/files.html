@@ -72,6 +72,9 @@
   <div class="flex items-center justify-between mb-4" style="flex-wrap:wrap;gap:0.5rem">
     <h2 class="card-title" style="margin:0">Isi Direktori</h2>
     <div class="flex items-center gap-2" style="flex-wrap:wrap">
+      <button type="button" id="btnBulkMove" class="btn btn-primary btn-sm" style="display:none" onclick="moveSelected()">
+        <i data-lucide="folder" data-size="14"></i> Pindahkan (<span id="selectedMoveCount">0</span>)
+      </button>
       <button type="button" id="btnBulkChmod" class="btn btn-secondary btn-sm" style="display:none" onclick="openChmodSelected()">
         <i data-lucide="lock" data-size="14"></i> Permission (<span id="selectedChmodCount">0</span>)
       </button>
@@ -231,13 +234,17 @@ function updateSelectionUI() {
   const all = document.querySelectorAll('.fchk');
   const btn = document.getElementById('btnBulkDelete');
   const btnChmod = document.getElementById('btnBulkChmod');
+  const btnMove = document.getElementById('btnBulkMove');
   const countEl = document.getElementById('selectedCount');
   const chmodCountEl = document.getElementById('selectedChmodCount');
+  const moveCountEl = document.getElementById('selectedMoveCount');
   const chkAll = document.getElementById('chkAll');
   countEl.textContent = checked.length;
   chmodCountEl.textContent = checked.length;
+  moveCountEl.textContent = checked.length;
   btn.style.display = checked.length > 0 ? 'inline-flex' : 'none';
   btnChmod.style.display = checked.length > 0 ? 'inline-flex' : 'none';
+  btnMove.style.display = checked.length > 0 ? 'inline-flex' : 'none';
   if (chkAll && all.length > 0) {
     chkAll.checked = checked.length === all.length;
   }
@@ -481,6 +488,27 @@ function deleteItem(path) {
       try {
         await apiPost('/api/files/delete', { path });
         location.reload();
+      } catch (e) { showToast(e.message, true); }
+    }
+  });
+}
+
+function moveSelected() {
+  const paths = Array.from(document.querySelectorAll('.fchk:checked')).map(c => c.value);
+  if (paths.length === 0) return showToast('Pilih minimal satu file/folder', true);
+  openFMModal({
+    title: 'Pindahkan Item Terpilih',
+    desc: `Memindahkan ${paths.length} item ke folder tujuan (default: folder induk).`,
+    showInput: true,
+    label: 'Folder Tujuan (relatif dari /var/www)',
+    defaultVal: "{{.ParentPath}}",
+    btnText: 'Pindahkan Sekarang',
+    onSubmit: async (destDir) => {
+      closeFMModal();
+      try {
+        const res = await apiPost('/api/files/move', { paths, dest_dir: destDir });
+        showToast(res.message || 'Berhasil dipindahkan');
+        setTimeout(() => location.href = '/files?path=' + encodeURIComponent(destDir), 500);
       } catch (e) { showToast(e.message, true); }
     }
   });

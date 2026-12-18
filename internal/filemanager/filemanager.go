@@ -186,6 +186,42 @@ func (m *Manager) Rename(oldRel, newRel string) error {
 	return os.Rename(src, dst)
 }
 
+// Move moves one or more files/folders into destDirRel.
+func (m *Manager) Move(relPaths []string, destDirRel string) error {
+	if len(relPaths) == 0 {
+		return errors.New("pilih minimal satu file atau folder")
+	}
+	dstDir, err := m.Resolve(destDirRel)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dstDir, 0o755); err != nil {
+		return err
+	}
+	chownWebData(dstDir)
+
+	for _, rp := range relPaths {
+		src, err := m.Resolve(rp)
+		if err != nil {
+			return err
+		}
+		if src == m.root {
+			return errors.New("tidak dapat memindahkan root")
+		}
+		if dstDir == src || strings.HasPrefix(dstDir, src+string(filepath.Separator)) {
+			return errors.New("tidak dapat memindahkan folder ke dalam dirinya sendiri")
+		}
+		dst := filepath.Join(dstDir, filepath.Base(src))
+		if src == dst {
+			continue
+		}
+		if err := os.Rename(src, dst); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (m *Manager) Copy(srcRel, dstRel string) error {
 	src, err := m.Resolve(srcRel)
 	if err != nil {
