@@ -60,7 +60,7 @@ function updateThemeIcon(theme) {
 }
 
 function toggleTheme() {
-  const cur = document.documentElement.getAttribute('data-theme') || 'dark';
+  const cur = document.documentElement.getAttribute('data-theme') || 'light';
   const next = cur === 'dark' ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', next);
   localStorage.setItem('tengine_panel_theme', next);
@@ -68,6 +68,6 @@ function toggleTheme() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  const cur = document.documentElement.getAttribute('data-theme') || 'dark';
+  const cur = document.documentElement.getAttribute('data-theme') || 'light';
   updateThemeIcon(cur);
 });

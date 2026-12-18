@@ -4,6 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Login — Tengine Panel</title>
+  <script>
+    (function(){
+      const t = localStorage.getItem('tengine_panel_theme') || 'light';
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
   <link rel="stylesheet" href="/assets/css/app.css" />
 </head>
 <body class="min-h-screen flex items-center justify-center p-4">
@@ -32,7 +38,7 @@
           </button>
         </div>
       </div>
-      <button type="submit" class="btn btn-primary w-full">Masuk ke Panel</button>
+      <button type="submit" class="btn btn-primary w-full"><i data-lucide="log-in" data-size="16"></i> Masuk ke Panel</button>
     </form>
   </div>
   <script src="/assets/js/lucide-icons.js"></script>
