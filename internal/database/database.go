@@ -155,6 +155,8 @@ func CreateDatabase(engine, dbName, dbUser, dbPass string) error {
 			if _, err := runPostgres(fmt.Sprintf("GRANT ALL PRIVILEGES ON DATABASE \"%s\" TO \"%s\";", dbName, dbUser)); err != nil {
 				return err
 			}
+			// PostgreSQL 15+ parameter privilege for app restore (disable FK checks)
+			_, _ = runPostgres(fmt.Sprintf("GRANT SET ON PARAMETER session_replication_role TO \"%s\";", dbUser))
 			// PostgreSQL 15+ requires explicit schema & default privileges for full read/write access
 			schemaSQL := fmt.Sprintf(`
 ALTER SCHEMA public OWNER TO "%[1]s";
@@ -384,6 +386,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO "%[1]s";
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO "%[1]s";
 `, dbUser)
 	_, err := runPostgresInDB(dbName, sql)
+	_, _ = runPostgres(fmt.Sprintf("GRANT SET ON PARAMETER session_replication_role TO \"%s\";", dbUser))
 	return err
 }
 
