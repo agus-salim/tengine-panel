@@ -60,6 +60,22 @@
     </main>
   </div>
 </div>
+
+<!-- Global Confirmation Modal -->
+<div id="globalConfirmModal" style="display:none;position:fixed;inset:0;z-index:120;background:rgba(2,12,9,0.72);backdrop-filter:blur(2px);align-items:center;justify-content:center;padding:1rem">
+  <div class="card w-full max-w-md">
+    <div class="flex items-center justify-between mb-3">
+      <h2 id="gcTitle" class="card-title" style="margin:0">Konfirmasi</h2>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closeGlobalConfirm()"><i data-lucide="x" data-size="15"></i></button>
+    </div>
+    <p id="gcMessage" class="text-sm text-muted mb-6"></p>
+    <div class="flex gap-2" style="justify-content:flex-end">
+      <button type="button" class="btn btn-secondary" onclick="closeGlobalConfirm()">Batal</button>
+      <button type="button" id="gcSubmitBtn" class="btn btn-danger">Ya, Lanjutkan</button>
+    </div>
+  </div>
+</div>
+
 <script src="/assets/js/lucide-icons.js"></script>
 <script src="/assets/js/app.js"></script>
 </body>

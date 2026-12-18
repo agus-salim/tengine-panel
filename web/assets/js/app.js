@@ -71,3 +71,24 @@ document.addEventListener('DOMContentLoaded', () => {
   const cur = document.documentElement.getAttribute('data-theme') || 'light';
   updateThemeIcon(cur);
 });
+
+let _pendingConfirmForm = null;
+function confirmForm(form, title, message) {
+  const modal = document.getElementById('globalConfirmModal');
+  if (!modal) return true;
+  _pendingConfirmForm = form;
+  document.getElementById('gcTitle').textContent = title || 'Konfirmasi';
+  document.getElementById('gcMessage').textContent = message || 'Apakah Anda yakin ingin melanjutkan?';
+  document.getElementById('gcSubmitBtn').onclick = () => {
+    const f = _pendingConfirmForm;
+    closeGlobalConfirm();
+    if (f) f.submit();
+  };
+  modal.style.display = 'flex';
+  return false;
+}
+function closeGlobalConfirm() {
+  const modal = document.getElementById('globalConfirmModal');
+  if (modal) modal.style.display = 'none';
+  _pendingConfirmForm = null;
+}

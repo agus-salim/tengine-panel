@@ -66,7 +66,7 @@
             <td class="text-xs">{{if .Installed}}{{.ExpiresAt.Format "2006-01-02"}}{{else}}-{{end}}</td>
             <td class="text-right">
               {{if .Installed}}
-              <form method="POST" action="/ssl/revoke" style="display:inline" onsubmit="return confirm('Cabut sertifikat SSL untuk {{.Domain}}?')">
+              <form method="POST" action="/ssl/revoke" style="display:inline" onsubmit="return confirmForm(this, 'Cabut Sertifikat SSL', 'Yakin ingin mencabut sertifikat SSL untuk {{.Domain}}?')">
                 <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}" />
                 <input type="hidden" name="domain" value="{{.Domain}}" />
                 <button type="submit" class="btn btn-danger btn-sm">Revoke</button>

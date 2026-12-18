@@ -84,7 +84,7 @@
                   <i data-lucide="lock" data-size="14"></i>
                 </button>
                 {{end}}
-                <form method="POST" action="/databases/delete" style="display:inline" onsubmit="return confirm('Hapus database {{.DBName}}?')">
+                <form method="POST" action="/databases/delete" style="display:inline" onsubmit="return confirmForm(this, 'Hapus Database', 'Yakin ingin menghapus database {{.DBName}}?')">
                   <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}" />
                   <input type="hidden" name="site" value="{{$.SiteDomain}}" />
                   <input type="hidden" name="engine" value="{{.Engine}}" />
@@ -136,7 +136,7 @@
                   <a href="/databases/export?engine={{$eng}}&db_name={{.}}" class="btn btn-secondary btn-sm" title="Ekspor SQL">
                     <i data-lucide="download" data-size="14"></i>
                   </a>
-                  <form method="POST" action="/databases/delete" style="display:inline" onsubmit="return confirm('Hapus database {{.}}?')">
+                  <form method="POST" action="/databases/delete" style="display:inline" onsubmit="return confirmForm(this, 'Hapus Database', 'Yakin ingin menghapus database {{.}}?')">
                     <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}" />
                     <input type="hidden" name="site" value="{{$.SiteDomain}}" />
                     <input type="hidden" name="engine" value="{{$eng}}" />
@@ -170,7 +170,7 @@
                     <i data-lucide="lock" data-size="14"></i>
                   </button>
                   {{if and (ne . "postgres") (ne . "root@localhost")}}
-                  <form method="POST" action="/databases/delete-user" style="display:inline" onsubmit="return confirm('Hapus user {{.}}?')">
+                  <form method="POST" action="/databases/delete-user" style="display:inline" onsubmit="return confirmForm(this, 'Hapus User Database', 'Yakin ingin menghapus user {{.}}?')">
                     <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}" />
                     <input type="hidden" name="site" value="{{$.SiteDomain}}" />
                     <input type="hidden" name="engine" value="{{$eng}}" />

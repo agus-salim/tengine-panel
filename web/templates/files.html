@@ -60,9 +60,12 @@
 {{end}}
 
 <div class="card">
-  <div class="flex items-center justify-between mb-4">
+  <div class="flex items-center justify-between mb-4" style="flex-wrap:wrap;gap:0.5rem">
     <h2 class="card-title" style="margin:0">Isi Direktori</h2>
-    <div class="flex items-center gap-2">
+    <div class="flex items-center gap-2" style="flex-wrap:wrap">
+      <button type="button" id="btnBulkDelete" class="btn btn-danger btn-sm" style="display:none" onclick="deleteSelected()">
+        <i data-lucide="trash-2" data-size="14"></i> Hapus (<span id="selectedCount">0</span>)
+      </button>
       <button class="btn btn-secondary btn-sm" onclick="compressSelected('zip')">Kompres .zip</button>
       <button class="btn btn-secondary btn-sm" onclick="compressSelected('tar.gz')">Kompres .tar.gz</button>
     </div>
@@ -71,7 +74,7 @@
     <table>
       <thead>
         <tr>
-          <th style="width:2rem"><input type="checkbox" id="chkAll" onclick="document.querySelectorAll('.fchk').forEach(c=>c.checked=this.checked)" /></th>
+          <th style="width:2rem"><input type="checkbox" id="chkAll" onchange="toggleSelectAll(this.checked)" /></th>
           <th>Nama</th>
           <th>Ukuran</th>
           <th>Permission</th>
@@ -86,7 +89,7 @@
             data-name="{{.Name}}"
             class="{{if .IsDir}}drop-target{{end}}"
             {{if .IsDir}}data-target-dir="{{.RelPath}}"{{end}}>
-          <td><input type="checkbox" class="fchk" value="{{.RelPath}}" /></td>
+          <td><input type="checkbox" class="fchk" value="{{.RelPath}}" onchange="updateSelectionUI()" /></td>
           <td>
             {{if .IsDir}}
               <a href="/files?path={{.RelPath}}" class="font-semibold flex items-center gap-2"><i data-lucide="folder" data-size="16"></i><span>{{.Name}}</span></a>
@@ -98,13 +101,15 @@
           <td class="font-mono text-xs">{{.Mode}}</td>
           <td class="text-xs text-muted">{{.ModTime.Format "2006-01-02 15:04"}}</td>
           <td class="text-right">
-            {{if not .IsDir}}
-              <a href="/files?path={{$.CurrentPath}}&edit={{.RelPath}}" class="btn btn-secondary btn-sm">Edit</a>
-              <a href="/files/download?path={{.RelPath}}" class="btn btn-secondary btn-sm">Unduh</a>
-            {{end}}
-            <button class="btn btn-secondary btn-sm" onclick="renameItem('{{.RelPath}}')">Rename</button>
-            <button class="btn btn-secondary btn-sm" onclick="extractItem('{{.RelPath}}')">Extract</button>
-            <button class="btn btn-danger btn-sm" onclick="deleteItem('{{.RelPath}}')">Hapus</button>
+            <div class="flex items-center gap-2" style="justify-content:flex-end">
+              {{if not .IsDir}}
+                <a href="/files?path={{$.CurrentPath}}&edit={{.RelPath}}" class="btn btn-secondary btn-sm">Edit</a>
+                <a href="/files/download?path={{.RelPath}}" class="btn btn-secondary btn-sm">Unduh</a>
+              {{end}}
+              <button class="btn btn-secondary btn-sm" onclick="renameItem('{{.RelPath}}')">Rename</button>
+              <button class="btn btn-secondary btn-sm" onclick="extractItem('{{.RelPath}}')">Extract</button>
+              <button class="btn btn-danger btn-sm" onclick="deleteItem('{{.RelPath}}')">Hapus</button>
+            </div>
           </td>
         </tr>
         {{else}}
@@ -115,8 +120,83 @@
   </div>
 </div>
 
+<!-- Modal Aksi File Manager (Pengganti prompt/confirm bawaan browser) -->
+<div id="fmModal" style="display:none;position:fixed;inset:0;z-index:110;background:rgba(2,12,9,0.72);backdrop-filter:blur(2px);align-items:center;justify-content:center;padding:1rem">
+  <div class="card w-full max-w-md">
+    <div class="flex items-center justify-between mb-3">
+      <h2 id="fmModalTitle" class="card-title" style="margin:0">Konfirmasi</h2>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closeFMModal()"><i data-lucide="x" data-size="15"></i></button>
+    </div>
+    <p id="fmModalDesc" class="text-sm text-muted mb-4"></p>
+    <div id="fmModalInputWrap" class="mb-4" style="display:none">
+      <label id="fmModalLabel" class="label"></label>
+      <input id="fmModalInput" class="input" type="text" />
+    </div>
+    <div class="flex gap-2" style="justify-content:flex-end">
+      <button type="button" class="btn btn-secondary" onclick="closeFMModal()">Batal</button>
+      <button type="button" id="fmModalSubmit" class="btn btn-primary">Lanjutkan</button>
+    </div>
+  </div>
+</div>
+
 <script>
 const curDir = "{{.CurrentPath}}";
+const fmModal = document.getElementById('fmModal');
+const fmModalInput = document.getElementById('fmModalInput');
+let fmOnSubmit = null;
+
+function openFMModal({ title, desc, showInput, label, defaultVal, btnText, btnClass, onSubmit }) {
+  document.getElementById('fmModalTitle').textContent = title;
+  document.getElementById('fmModalDesc').textContent = desc || '';
+  document.getElementById('fmModalDesc').style.display = desc ? 'block' : 'none';
+  document.getElementById('fmModalInputWrap').style.display = showInput ? 'block' : 'none';
+  if (showInput) {
+    document.getElementById('fmModalLabel').textContent = label || '';
+    fmModalInput.value = defaultVal ?? '';
+  }
+  const btn = document.getElementById('fmModalSubmit');
+  btn.textContent = btnText || 'Simpan';
+  btn.className = 'btn ' + (btnClass || 'btn-primary');
+  fmOnSubmit = onSubmit;
+  fmModal.style.display = 'flex';
+  if (showInput) setTimeout(() => fmModalInput.focus(), 50);
+}
+
+function closeFMModal() {
+  fmModal.style.display = 'none';
+  fmOnSubmit = null;
+}
+
+document.getElementById('fmModalSubmit').addEventListener('click', () => {
+  if (fmOnSubmit) fmOnSubmit(fmModalInput.value.trim());
+});
+fmModalInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && fmOnSubmit) {
+    e.preventDefault();
+    fmOnSubmit(fmModalInput.value.trim());
+  }
+});
+fmModal.addEventListener('click', e => {
+  if (e.target === fmModal) closeFMModal();
+});
+
+function toggleSelectAll(checked) {
+  document.querySelectorAll('.fchk').forEach(c => c.checked = checked);
+  updateSelectionUI();
+}
+
+function updateSelectionUI() {
+  const checked = document.querySelectorAll('.fchk:checked');
+  const all = document.querySelectorAll('.fchk');
+  const btn = document.getElementById('btnBulkDelete');
+  const countEl = document.getElementById('selectedCount');
+  const chkAll = document.getElementById('chkAll');
+  countEl.textContent = checked.length;
+  btn.style.display = checked.length > 0 ? 'inline-flex' : 'none';
+  if (chkAll && all.length > 0) {
+    chkAll.checked = checked.length === all.length;
+  }
+}
 
 // --- Drag & Drop Upload ---
 const dropZone = document.getElementById('dropZone');
@@ -133,7 +213,7 @@ dropInput.addEventListener('change', () => {
     if (!e.dataTransfer.types.includes('Files')) return;
     e.preventDefault();
     dropZone.style.borderColor = 'var(--primary)';
-    dropZone.style.background = 'rgba(14, 165, 233, 0.08)';
+    dropZone.style.background = 'rgba(16, 185, 129, 0.08)';
   });
 });
 ['dragleave', 'drop'].forEach(evt => {
@@ -215,48 +295,122 @@ async function fixPerms() {
     setTimeout(() => location.reload(), 600);
   } catch (e) { showToast(e.message, true); }
 }
-async function createItem(type) {
-  const name = prompt(type === 'dir' ? 'Nama folder baru:' : 'Nama file baru:');
-  if (!name) return;
-  const rel = curDir ? curDir + '/' + name : name;
-  try {
-    await apiPost('/api/files/create', { type, path: rel });
-    location.reload();
-  } catch (e) { showToast(e.message, true); }
+
+function createItem(type) {
+  const isDir = type === 'dir';
+  openFMModal({
+    title: isDir ? 'Buat Folder Baru' : 'Buat File Baru',
+    showInput: true,
+    label: isDir ? 'Nama Folder' : 'Nama File',
+    defaultVal: '',
+    btnText: 'Buat',
+    onSubmit: async (name) => {
+      if (!name) return;
+      closeFMModal();
+      const rel = curDir ? curDir + '/' + name : name;
+      try {
+        await apiPost('/api/files/create', { type, path: rel });
+        location.reload();
+      } catch (e) { showToast(e.message, true); }
+    }
+  });
 }
-async function renameItem(oldPath) {
-  const newPath = prompt('Path/nama baru:', oldPath);
-  if (!newPath || newPath === oldPath) return;
-  try {
-    await apiPost('/api/files/rename', { old_path: oldPath, new_path: newPath });
-    location.reload();
-  } catch (e) { showToast(e.message, true); }
+
+function renameItem(oldPath) {
+  openFMModal({
+    title: 'Ubah Nama / Pindahkan',
+    showInput: true,
+    label: 'Path / Nama Baru',
+    defaultVal: oldPath,
+    btnText: 'Simpan',
+    onSubmit: async (newPath) => {
+      if (!newPath || newPath === oldPath) return closeFMModal();
+      closeFMModal();
+      try {
+        await apiPost('/api/files/rename', { old_path: oldPath, new_path: newPath });
+        location.reload();
+      } catch (e) { showToast(e.message, true); }
+    }
+  });
 }
-async function deleteItem(path) {
-  if (!confirm('Hapus ' + path + '?')) return;
-  try {
-    await apiPost('/api/files/delete', { path });
-    location.reload();
-  } catch (e) { showToast(e.message, true); }
+
+function deleteItem(path) {
+  openFMModal({
+    title: 'Hapus Item',
+    desc: `Apakah Anda yakin ingin menghapus "${path}"? Tindakan ini tidak dapat dibatalkan.`,
+    showInput: false,
+    btnText: 'Hapus',
+    btnClass: 'btn-danger',
+    onSubmit: async () => {
+      closeFMModal();
+      try {
+        await apiPost('/api/files/delete', { path });
+        location.reload();
+      } catch (e) { showToast(e.message, true); }
+    }
+  });
 }
-async function compressSelected(format) {
+
+function deleteSelected() {
   const paths = Array.from(document.querySelectorAll('.fchk:checked')).map(c => c.value);
   if (paths.length === 0) return showToast('Pilih minimal satu file/folder', true);
-  const name = prompt('Nama arsip output (tanpa ekstensi):', 'archive');
-  if (!name) return;
-  const dest = (curDir ? curDir + '/' : '') + name + '.' + format;
-  try {
-    await apiPost('/api/files/compress', { paths, dest, format });
-    location.reload();
-  } catch (e) { showToast(e.message, true); }
+  openFMModal({
+    title: 'Hapus Item Terpilih',
+    desc: `Apakah Anda yakin ingin menghapus ${paths.length} item yang dipilih? Tindakan ini tidak dapat dibatalkan.`,
+    showInput: false,
+    btnText: `Hapus ${paths.length} Item`,
+    btnClass: 'btn-danger',
+    onSubmit: async () => {
+      closeFMModal();
+      try {
+        for (const path of paths) {
+          await apiPost('/api/files/delete', { path });
+        }
+        showToast(`${paths.length} item berhasil dihapus`);
+        location.reload();
+      } catch (e) { showToast(e.message, true); }
+    }
+  });
 }
-async function extractItem(path) {
-  const dest = prompt('Ekstrak ke folder:', curDir);
-  if (dest === null) return;
-  try {
-    await apiPost('/api/files/extract', { path, dest });
-    location.reload();
-  } catch (e) { showToast(e.message, true); }
+
+function compressSelected(format) {
+  const paths = Array.from(document.querySelectorAll('.fchk:checked')).map(c => c.value);
+  if (paths.length === 0) return showToast('Pilih minimal satu file/folder', true);
+  openFMModal({
+    title: `Kompres ke .${format}`,
+    desc: `Mengompres ${paths.length} item terpilih.`,
+    showInput: true,
+    label: `Nama arsip output (tanpa .${format})`,
+    defaultVal: 'archive',
+    btnText: 'Kompres',
+    onSubmit: async (name) => {
+      if (!name) return;
+      closeFMModal();
+      const dest = (curDir ? curDir + '/' : '') + name + '.' + format;
+      try {
+        await apiPost('/api/files/compress', { paths, dest, format });
+        location.reload();
+      } catch (e) { showToast(e.message, true); }
+    }
+  });
+}
+
+function extractItem(path) {
+  openFMModal({
+    title: 'Ekstrak Arsip',
+    desc: `Arsip: ${path}`,
+    showInput: true,
+    label: 'Ekstrak ke folder tujuan',
+    defaultVal: curDir,
+    btnText: 'Ekstrak Sekarang',
+    onSubmit: async (dest) => {
+      closeFMModal();
+      try {
+        await apiPost('/api/files/extract', { path, dest });
+        location.reload();
+      } catch (e) { showToast(e.message, true); }
+    }
+  });
 }
 </script>
 

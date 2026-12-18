@@ -94,7 +94,7 @@
           <td class="text-xs text-muted">{{.CreatedAt.Format "2006-01-02 15:04"}}</td>
           <td class="text-right">
             <a href="/backups/download?id={{.ID}}" class="btn btn-secondary btn-sm">Unduh</a>
-            <form method="POST" action="/backups/delete" style="display:inline" onsubmit="return confirm('Hapus backup {{.Name}}?')">
+            <form method="POST" action="/backups/delete" style="display:inline" onsubmit="return confirmForm(this, 'Hapus Backup', 'Yakin ingin menghapus file backup {{.Name}}?')">
               <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}" />
               <input type="hidden" name="id" value="{{.ID}}" />
               <button type="submit" class="btn btn-danger btn-sm">Hapus</button>

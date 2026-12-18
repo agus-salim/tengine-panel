@@ -75,7 +75,7 @@
               <a class="btn btn-secondary btn-sm" title="File Manager" href="/files?path={{.Domain}}">
                 <i data-lucide="folder" data-size="14"></i>
               </a>
-              <form method="POST" action="/sites/delete" style="display:inline" onsubmit="return confirm('Hapus situs {{.Domain}}?')">
+              <form method="POST" action="/sites/delete" style="display:inline" onsubmit="return confirmForm(this, 'Hapus Situs', 'Yakin ingin menghapus situs {{.Domain}}?')">
                 <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}" />
                 <input type="hidden" name="domain" value="{{.Domain}}" />
                 <button type="submit" class="btn btn-danger btn-sm" title="Hapus Situs">
