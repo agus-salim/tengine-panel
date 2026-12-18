@@ -2,33 +2,88 @@
 
 <div class="grid grid-cols-1 gap-6">
   <div class="card">
-    <h2 class="card-title">Buat Database &amp; User Baru</h2>
+    <div class="flex items-center justify-between mb-4">
+      <div>
+        <h2 class="card-title" style="margin:0">
+          {{if .SiteDomain}}Database Situs: <span class="font-mono">{{.SiteDomain}}</span>{{else}}Buat Database &amp; User Baru{{end}}
+        </h2>
+        <div class="text-xs text-muted">Buat database, ubah password user, atau hapus database untuk situs ini.</div>
+      </div>
+      <a href="/sites" class="btn btn-secondary btn-sm">&larr; Kembali ke Manajemen Situs</a>
+    </div>
+
     <form method="POST" action="/databases/create" class="grid grid-cols-4 gap-4">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
+      <input type="hidden" name="site" value="{{.SiteDomain}}" />
       <div>
         <label class="label">Engine</label>
         <select class="select" name="engine">
-          <option value="mariadb">MariaDB / MySQL (3306)</option>
           <option value="postgresql">PostgreSQL (5432)</option>
+          <option value="mariadb">MariaDB / MySQL (3306)</option>
         </select>
       </div>
       <div>
         <label class="label">Nama Database</label>
-        <input class="input" name="db_name" placeholder="app_db" required />
+        <input class="input" name="db_name" value="{{.SuggestedDB}}" placeholder="app_db" required />
       </div>
       <div>
         <label class="label">Username DB (opsional)</label>
-        <input class="input" name="db_user" placeholder="app_user" />
+        <input class="input" name="db_user" value="{{.SuggestedDB}}" placeholder="app_user" />
       </div>
       <div>
         <label class="label">Password DB</label>
         <input class="input" name="db_pass" type="text" placeholder="Kosongkan untuk acak" />
       </div>
       <div>
-        <button type="submit" class="btn btn-primary">Buat Database</button>
+        <button type="submit" class="btn btn-primary"><i data-lucide="plus" data-size="15"></i> Buat Database</button>
       </div>
     </form>
   </div>
+
+  {{if .SiteDatabases}}
+  <div class="card">
+    <h2 class="card-title">Database Terdaftar{{if .SiteDomain}} ({{.SiteDomain}}){{end}}</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Engine</th>
+            <th>Nama Database</th>
+            <th>Username</th>
+            <th>Host / Port</th>
+            <th class="text-right">Aksi</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .SiteDatabases}}
+          <tr>
+            <td><span class="badge badge-info">{{.Engine}}</span></td>
+            <td class="font-mono font-semibold">{{.DBName}}</td>
+            <td class="font-mono">{{if .DBUser}}{{.DBUser}}{{else}}-{{end}}</td>
+            <td class="font-mono text-xs">127.0.0.1:{{if eq .Engine "mariadb"}}3306{{else}}5432{{end}}</td>
+            <td class="text-right">
+              <div class="flex items-center gap-2" style="justify-content:flex-end">
+                {{if .DBUser}}
+                <button type="button" class="btn btn-secondary btn-sm" onclick="openPassModal('{{.Engine}}','{{.DBUser}}')">
+                  <i data-lucide="lock" data-size="14"></i> Edit Password
+                </button>
+                {{end}}
+                <form method="POST" action="/databases/delete" style="display:inline" onsubmit="return confirm('Hapus database {{.DBName}}?')">
+                  <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}" />
+                  <input type="hidden" name="site" value="{{$.SiteDomain}}" />
+                  <input type="hidden" name="engine" value="{{.Engine}}" />
+                  <input type="hidden" name="db_name" value="{{.DBName}}" />
+                  <button type="submit" class="btn btn-danger btn-sm"><i data-lucide="trash-2" data-size="14"></i> Hapus</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {{end}}
 
   <div class="grid grid-cols-2 gap-6">
     {{range .Engines}}
@@ -57,12 +112,17 @@
             <tr>
               <td class="font-mono">{{.}}</td>
               <td class="text-right">
+                {{if ne . "postgres"}}
                 <form method="POST" action="/databases/delete" style="display:inline" onsubmit="return confirm('Hapus database {{.}}?')">
                   <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}" />
+                  <input type="hidden" name="site" value="{{$.SiteDomain}}" />
                   <input type="hidden" name="engine" value="{{$eng}}" />
                   <input type="hidden" name="db_name" value="{{.}}" />
                   <button type="submit" class="btn btn-danger btn-sm">Hapus</button>
                 </form>
+                {{else}}
+                <span class="text-xs text-muted">sistem</span>
+                {{end}}
               </td>
             </tr>
             {{else}}
@@ -81,12 +141,18 @@
             <tr>
               <td class="font-mono">{{.}}</td>
               <td class="text-right">
-                <form method="POST" action="/databases/delete-user" style="display:inline" onsubmit="return confirm('Hapus user {{.}}?')">
-                  <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}" />
-                  <input type="hidden" name="engine" value="{{$eng}}" />
-                  <input type="hidden" name="username" value="{{.}}" />
-                  <button type="submit" class="btn btn-danger btn-sm">Hapus</button>
-                </form>
+                <div class="flex items-center gap-2" style="justify-content:flex-end">
+                  <button type="button" class="btn btn-secondary btn-sm" onclick="openPassModal('{{$eng}}','{{.}}')">Edit Password</button>
+                  {{if and (ne . "postgres") (ne . "root@localhost")}}
+                  <form method="POST" action="/databases/delete-user" style="display:inline" onsubmit="return confirm('Hapus user {{.}}?')">
+                    <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}" />
+                    <input type="hidden" name="site" value="{{$.SiteDomain}}" />
+                    <input type="hidden" name="engine" value="{{$eng}}" />
+                    <input type="hidden" name="username" value="{{.}}" />
+                    <button type="submit" class="btn btn-danger btn-sm">Hapus</button>
+                  </form>
+                  {{end}}
+                </div>
               </td>
             </tr>
             {{else}}
@@ -99,5 +165,46 @@
     {{end}}
   </div>
 </div>
+
+<!-- Modal Edit Password User DB -->
+<div id="passModal" style="display:none;position:fixed;inset:0;z-index:100;background:rgba(2,6,23,0.75);align-items:center;justify-content:center;padding:1rem">
+  <div class="card w-full max-w-md">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="card-title" style="margin:0">Ubah Password User Database</h2>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closePassModal()"><i data-lucide="x" data-size="15"></i></button>
+    </div>
+    <form method="POST" action="/databases/update-password" class="flex flex-col gap-4">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
+      <input type="hidden" name="site" value="{{.SiteDomain}}" />
+      <input type="hidden" id="pm_engine" name="engine" />
+      <input type="hidden" id="pm_user" name="username" />
+      <div class="text-sm">User: <strong id="pm_user_label" class="font-mono"></strong></div>
+      <div>
+        <label class="label">Password Baru (minimal 8 karakter)</label>
+        <input class="input" type="text" name="new_password" required minlength="8" placeholder="Password baru..." />
+      </div>
+      <div class="flex gap-2" style="justify-content:flex-end">
+        <button type="button" class="btn btn-secondary" onclick="closePassModal()">Batal</button>
+        <button type="submit" class="btn btn-primary">Simpan Password</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+const passModal = document.getElementById('passModal');
+function openPassModal(engine, username) {
+  document.getElementById('pm_engine').value = engine;
+  document.getElementById('pm_user').value = username;
+  document.getElementById('pm_user_label').textContent = username + ' (' + engine + ')';
+  passModal.style.display = 'flex';
+}
+function closePassModal() {
+  passModal.style.display = 'none';
+}
+passModal.addEventListener('click', e => {
+  if (e.target === passModal) closePassModal();
+});
+</script>
 
 {{template "footer" .}}

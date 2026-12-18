@@ -55,7 +55,7 @@
                       onclick="openEditSiteModal('{{.Domain}}','{{.Aliases}}','{{.SiteType}}','{{.PHPVersion}}','{{.RewriteMode}}','{{.ProxyPass}}','{{.RootPath}}',{{.Enabled}})">
                 <i data-lucide="pencil" data-size="14"></i>
               </button>
-              <a class="btn btn-secondary btn-sm" title="Kelola Database" href="/databases">
+              <a class="btn btn-secondary btn-sm" title="Kelola Database" href="/databases?site={{.Domain}}">
                 <i data-lucide="database" data-size="14"></i>
               </a>
               <a class="btn btn-secondary btn-sm" title="File Manager" href="/files?path={{.Domain}}">

@@ -153,6 +153,16 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 	ip_address TEXT NOT NULL DEFAULT '',
 	created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS site_databases (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	domain TEXT NOT NULL,
+	engine TEXT NOT NULL,
+	db_name TEXT NOT NULL,
+	db_user TEXT NOT NULL DEFAULT '',
+	created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	UNIQUE(engine, db_name)
+);
 `
 	_, err := s.db.Exec(schema)
 	return err
@@ -398,4 +408,58 @@ func (s *Store) ListAuditLogs(limit int) ([]AuditLog, error) {
 		logs = append(logs, l)
 	}
 	return logs, rows.Err()
+}
+
+// --- Site Databases ---
+
+type SiteDatabase struct {
+	ID        int64     `json:"id"`
+	Domain    string    `json:"domain"`
+	Engine    string    `json:"engine"`
+	DBName    string    `json:"db_name"`
+	DBUser    string    `json:"db_user"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+func (s *Store) AddSiteDatabase(domain, engine, dbName, dbUser string) error {
+	_, err := s.db.Exec(`
+		INSERT INTO site_databases (domain, engine, db_name, db_user)
+		VALUES (?, ?, ?, ?)
+		ON CONFLICT(engine, db_name) DO UPDATE SET domain = excluded.domain, db_user = excluded.db_user`,
+		domain, engine, dbName, dbUser,
+	)
+	return err
+}
+
+func (s *Store) ListSiteDatabases(domain string) ([]SiteDatabase, error) {
+	var rows *sql.Rows
+	var err error
+	if domain != "" {
+		rows, err = s.db.Query(`
+			SELECT id, domain, engine, db_name, db_user, created_at
+			FROM site_databases WHERE domain = ? ORDER BY created_at DESC`, domain)
+	} else {
+		rows, err = s.db.Query(`
+			SELECT id, domain, engine, db_name, db_user, created_at
+			FROM site_databases ORDER BY created_at DESC`)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var list []SiteDatabase
+	for rows.Next() {
+		var d SiteDatabase
+		if err := rows.Scan(&d.ID, &d.Domain, &d.Engine, &d.DBName, &d.DBUser, &d.CreatedAt); err != nil {
+			return nil, err
+		}
+		list = append(list, d)
+	}
+	return list, rows.Err()
+}
+
+func (s *Store) DeleteSiteDatabase(engine, dbName string) error {
+	_, err := s.db.Exec(`DELETE FROM site_databases WHERE engine = ? AND db_name = ?`, engine, dbName)
+	return err
 }

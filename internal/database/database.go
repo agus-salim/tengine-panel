@@ -218,6 +218,37 @@ func DeleteUser(engine, username string) error {
 	}
 }
 
+// UpdateUserPassword changes the password for an existing MariaDB or PostgreSQL user.
+func UpdateUserPassword(engine, username, newPass string) error {
+	if err := ValidatePassword(newPass); err != nil {
+		return err
+	}
+	if idx := strings.Index(username, "@"); idx != -1 {
+		host := username[idx+1:]
+		user := username[:idx]
+		if err := ValidateIdent(user); err != nil {
+			return err
+		}
+		if engine == "mariadb" {
+			_, err := runMariaDB(fmt.Sprintf("ALTER USER '%s'@'%s' IDENTIFIED BY '%s'; FLUSH PRIVILEGES;", user, host, newPass))
+			return err
+		}
+	}
+	if err := ValidateIdent(username); err != nil {
+		return err
+	}
+	switch engine {
+	case "mariadb":
+		_, err := runMariaDB(fmt.Sprintf("ALTER USER '%s'@'localhost' IDENTIFIED BY '%s'; ALTER USER '%s'@'127.0.0.1' IDENTIFIED BY '%s'; FLUSH PRIVILEGES;", username, newPass, username, newPass))
+		return err
+	case "postgresql":
+		_, err := runPostgres(fmt.Sprintf("ALTER ROLE \"%s\" WITH PASSWORD '%s';", username, newPass))
+		return err
+	default:
+		return errors.New("engine database tidak didukung")
+	}
+}
+
 func runMariaDB(query string) (string, error) {
 	bin := "mariadb"
 	if _, err := exec.LookPath(bin); err != nil {

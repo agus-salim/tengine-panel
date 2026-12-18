@@ -105,6 +105,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/databases/create", s.auth.RequireAuth(s.handleDatabaseCreate))
 	s.mux.HandleFunc("/databases/delete", s.auth.RequireAuth(s.handleDatabaseDelete))
 	s.mux.HandleFunc("/databases/delete-user", s.auth.RequireAuth(s.handleDatabaseDeleteUser))
+	s.mux.HandleFunc("/databases/update-password", s.auth.RequireAuth(s.handleDatabaseUpdatePassword))
 
 	s.mux.HandleFunc("/ssl", s.auth.RequireAuth(s.handleSSL))
 	s.mux.HandleFunc("/ssl/issue", s.auth.RequireAuth(s.handleSSLIssue))
@@ -338,7 +339,20 @@ func (s *Server) handlePHPLimits(w http.ResponseWriter, r *http.Request) {
 // --- Databases ---
 
 func (s *Server) handleDatabases(w http.ResponseWriter, r *http.Request) {
-	data := s.baseData(r, "Manajemen Database", "databases")
+	siteDomain := strings.TrimSpace(r.URL.Query().Get("site"))
+	title := "Manajemen Database"
+	if siteDomain != "" {
+		title = "Database — " + siteDomain
+	}
+	data := s.baseData(r, title, "sites")
+	data["SiteDomain"] = siteDomain
+	suggested := ""
+	if siteDomain != "" {
+		suggested = strings.NewReplacer(".", "_", "-", "_").Replace(siteDomain)
+	}
+	data["SuggestedDB"] = suggested
+	siteDBs, _ := s.store.ListSiteDatabases(siteDomain)
+	data["SiteDatabases"] = siteDBs
 	data["Engines"] = []database.EngineStatus{
 		database.GetMariaDBStatus(),
 		database.GetPostgresStatus(),
@@ -346,11 +360,20 @@ func (s *Server) handleDatabases(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "databases.html", data)
 }
 
+func dbRedirectURL(site, key, msg string) string {
+	u := "/databases?"
+	if site != "" {
+		u += "site=" + url.QueryEscape(site) + "&"
+	}
+	return u + key + "=" + url.QueryEscape(msg)
+}
+
 func (s *Server) handleDatabaseCreate(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Redirect(w, r, "/databases", http.StatusSeeOther)
+		http.Redirect(w, r, "/sites", http.StatusSeeOther)
 		return
 	}
+	site := strings.TrimSpace(r.FormValue("site"))
 	engine := r.FormValue("engine")
 	dbName := strings.TrimSpace(r.FormValue("db_name"))
 	dbUser := strings.TrimSpace(r.FormValue("db_user"))
@@ -362,30 +385,50 @@ func (s *Server) handleDatabaseCreate(w http.ResponseWriter, r *http.Request) {
 		generated = true
 	}
 	if err := database.CreateDatabase(engine, dbName, dbUser, dbPass); err != nil {
-		redirectMsg(w, r, "/databases", "error", err.Error())
+		http.Redirect(w, r, dbRedirectURL(site, "error", err.Error()), http.StatusSeeOther)
 		return
+	}
+	if site != "" {
+		_ = s.store.AddSiteDatabase(site, engine, dbName, dbUser)
 	}
 	msg := "Database " + dbName + " berhasil dibuat."
 	if generated {
 		msg += " Password acak user " + dbUser + ": " + dbPass
 	}
-	redirectMsg(w, r, "/databases", "flash", msg)
+	http.Redirect(w, r, dbRedirectURL(site, "flash", msg), http.StatusSeeOther)
 }
 
 func (s *Server) handleDatabaseDelete(w http.ResponseWriter, r *http.Request) {
-	if err := database.DeleteDatabase(r.FormValue("engine"), r.FormValue("db_name")); err != nil {
-		redirectMsg(w, r, "/databases", "error", err.Error())
+	site := strings.TrimSpace(r.FormValue("site"))
+	engine := r.FormValue("engine")
+	dbName := r.FormValue("db_name")
+	if err := database.DeleteDatabase(engine, dbName); err != nil {
+		http.Redirect(w, r, dbRedirectURL(site, "error", err.Error()), http.StatusSeeOther)
 		return
 	}
-	redirectMsg(w, r, "/databases", "flash", "Database berhasil dihapus.")
+	_ = s.store.DeleteSiteDatabase(engine, dbName)
+	http.Redirect(w, r, dbRedirectURL(site, "flash", "Database "+dbName+" berhasil dihapus."), http.StatusSeeOther)
 }
 
 func (s *Server) handleDatabaseDeleteUser(w http.ResponseWriter, r *http.Request) {
+	site := strings.TrimSpace(r.FormValue("site"))
 	if err := database.DeleteUser(r.FormValue("engine"), r.FormValue("username")); err != nil {
-		redirectMsg(w, r, "/databases", "error", err.Error())
+		http.Redirect(w, r, dbRedirectURL(site, "error", err.Error()), http.StatusSeeOther)
 		return
 	}
-	redirectMsg(w, r, "/databases", "flash", "User database berhasil dihapus.")
+	http.Redirect(w, r, dbRedirectURL(site, "flash", "User database berhasil dihapus."), http.StatusSeeOther)
+}
+
+func (s *Server) handleDatabaseUpdatePassword(w http.ResponseWriter, r *http.Request) {
+	site := strings.TrimSpace(r.FormValue("site"))
+	engine := r.FormValue("engine")
+	username := r.FormValue("username")
+	newPass := r.FormValue("new_password")
+	if err := database.UpdateUserPassword(engine, username, newPass); err != nil {
+		http.Redirect(w, r, dbRedirectURL(site, "error", err.Error()), http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, dbRedirectURL(site, "flash", "Password user "+username+" berhasil diperbarui."), http.StatusSeeOther)
 }
 
 // --- SSL ---
