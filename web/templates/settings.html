@@ -1,0 +1,51 @@
+{{template "header" .}}
+
+<div class="grid grid-cols-1 gap-6">
+  <div class="card max-w-md">
+    <h2 class="card-title">Ubah Password Admin Panel</h2>
+    <form method="POST" action="/settings/password" class="flex flex-col gap-4">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
+      <div>
+        <label class="label">Password Baru (minimal 8 karakter)</label>
+        <input class="input" type="password" name="new_password" required minlength="8" />
+      </div>
+      <button type="submit" class="btn btn-primary">Perbarui Password</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2 class="card-title">Log Audit Keamanan</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Waktu</th>
+            <th>User</th>
+            <th>Aksi</th>
+            <th>Target</th>
+            <th>Status</th>
+            <th>IP</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .AuditLogs}}
+          <tr>
+            <td class="text-xs text-muted">{{.CreatedAt.Format "2006-01-02 15:04:05"}}</td>
+            <td class="font-semibold">{{.Username}}</td>
+            <td class="font-mono text-xs">{{.Action}}</td>
+            <td class="font-mono text-xs">{{.Target}}</td>
+            <td>
+              {{if eq .Status "ok"}}<span class="badge badge-success">ok</span>{{else}}<span class="badge badge-danger">{{.Status}}</span>{{end}}
+            </td>
+            <td class="font-mono text-xs">{{.IPAddress}}</td>
+          </tr>
+          {{else}}
+          <tr><td colspan="6" class="text-muted">Belum ada catatan audit.</td></tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+{{template "footer" .}}

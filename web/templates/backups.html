@@ -1,0 +1,123 @@
+{{template "header" .}}
+
+<div class="grid grid-cols-2 gap-6 mb-6">
+  <div class="card">
+    <h2 class="card-title">Buat Backup Sekarang</h2>
+    <form method="POST" action="/backups/create" class="flex flex-col gap-4">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
+      <div>
+        <label class="label">Target Backup</label>
+        <select class="select" name="target">
+          <option value="all">Semua (Situs Web + Konfigurasi Tengine + Database)</option>
+          {{range .Sites}}
+          <option value="site:{{.Domain}}">Situs: {{.Domain}}</option>
+          {{end}}
+          <option value="db:all">Hanya Dump Database (MariaDB &amp; PostgreSQL)</option>
+        </select>
+      </div>
+      <label class="flex items-center gap-2 text-sm">
+        <input type="checkbox" name="upload_gdrive" value="1" {{if .GDrive.Enabled}}checked{{end}} />
+        Unggah otomatis ke Google Drive setelah selesai
+      </label>
+      <button type="submit" class="btn btn-primary">Jalankan Backup</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2 class="card-title">Konfigurasi Google Drive &amp; Jadwal Otomatis</h2>
+    <form method="POST" action="/backups/gdrive" class="flex flex-col gap-3">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="label">Jadwal Backup Otomatis</label>
+          <select class="select" name="schedule">
+            <option value="disabled" {{if eq .Schedule "disabled"}}selected{{end}}>Nonaktif (Manual)</option>
+            <option value="daily" {{if eq .Schedule "daily"}}selected{{end}}>Harian (Setiap 24 jam)</option>
+            <option value="weekly" {{if eq .Schedule "weekly"}}selected{{end}}>Mingguan (Setiap 7 hari)</option>
+          </select>
+        </div>
+        <div>
+          <label class="label">Mode Autentikasi GDrive</label>
+          <select class="select" name="auth_mode">
+            <option value="service_account" {{if eq .GDrive.AuthMode "service_account"}}selected{{end}}>Service Account JSON</option>
+            <option value="oauth2" {{if eq .GDrive.AuthMode "oauth2"}}selected{{end}}>OAuth2 Refresh Token</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label class="label">Google Drive Folder ID (opsional)</label>
+        <input class="input" name="folder_id" value="{{.GDrive.FolderID}}" placeholder="1A2B3C..." />
+      </div>
+      <div>
+        <label class="label">Service Account JSON (jika mode Service Account)</label>
+        <textarea class="textarea font-mono text-xs" name="service_account_json" rows="3" placeholder='{"type":"service_account",...}'>{{.GDrive.ServiceAccountJSON}}</textarea>
+      </div>
+      <div class="grid grid-cols-3 gap-2">
+        <input class="input text-xs" name="client_id" value="{{.GDrive.ClientID}}" placeholder="OAuth Client ID" />
+        <input class="input text-xs" name="client_secret" value="{{.GDrive.ClientSecret}}" placeholder="OAuth Client Secret" />
+        <input class="input text-xs" name="refresh_token" value="{{.GDrive.RefreshToken}}" placeholder="OAuth Refresh Token" />
+      </div>
+      <label class="flex items-center gap-2 text-sm">
+        <input type="checkbox" name="enabled" value="1" {{if .GDrive.Enabled}}checked{{end}} /> Aktifkan Integrasi Google Drive
+      </label>
+      <div class="flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm">Simpan Konfigurasi</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="testGDrive()">Tes Koneksi GDrive</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <h2 class="card-title">Riwayat Backup</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Nama File</th>
+          <th>Target</th>
+          <th>Ukuran</th>
+          <th>Google Drive</th>
+          <th>Status</th>
+          <th>Waktu</th>
+          <th class="text-right">Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Backups}}
+        <tr>
+          <td class="font-mono text-xs">{{.Name}}</td>
+          <td>{{.Target}}</td>
+          <td class="text-xs">{{.SizeBytes}} B</td>
+          <td class="font-mono text-xs">{{if .GDriveID}}{{.GDriveID}}{{else}}-{{end}}</td>
+          <td><span class="badge badge-success">{{.Status}}</span> <span class="text-xs text-muted">{{.Message}}</span></td>
+          <td class="text-xs text-muted">{{.CreatedAt.Format "2006-01-02 15:04"}}</td>
+          <td class="text-right">
+            <a href="/backups/download?id={{.ID}}" class="btn btn-secondary btn-sm">Unduh</a>
+            <form method="POST" action="/backups/delete" style="display:inline" onsubmit="return confirm('Hapus backup {{.Name}}?')">
+              <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}" />
+              <input type="hidden" name="id" value="{{.ID}}" />
+              <button type="submit" class="btn btn-danger btn-sm">Hapus</button>
+            </form>
+          </td>
+        </tr>
+        {{else}}
+        <tr><td colspan="7" class="text-muted">Belum ada riwayat backup.</td></tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+async function testGDrive() {
+  try {
+    const res = await apiPost('/api/backups/gdrive/test', {});
+    showToast(res.message || 'Koneksi Google Drive berhasil!');
+  } catch (e) {
+    showToast(e.message, true);
+  }
+}
+</script>
+
+{{template "footer" .}}

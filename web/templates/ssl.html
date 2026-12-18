@@ -1,0 +1,86 @@
+{{template "header" .}}
+
+<div class="grid grid-cols-1 gap-6">
+  <div class="card">
+    <div class="flex items-center justify-between mb-4">
+      <div>
+        <h2 class="card-title" style="margin:0">Terbitkan Sertifikat SSL Let's Encrypt</h2>
+        <div class="text-xs text-muted">Status Certbot: {{if .CertbotInstalled}}<span class="badge badge-success">Terpasang</span>{{else}}<span class="badge badge-danger">Belum Terpasang</span>{{end}}</div>
+      </div>
+      <form method="POST" action="/ssl/renew">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
+        <button type="submit" class="btn btn-secondary btn-sm">Renew Semua Sertifikat</button>
+      </form>
+    </div>
+
+    <form method="POST" action="/ssl/issue" class="grid grid-cols-4 gap-4">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
+      <div>
+        <label class="label">Pilih Situs</label>
+        <select class="select" name="domain" required>
+          {{range .Sites}}
+          <option value="{{.Domain}}">{{.Domain}}</option>
+          {{end}}
+        </select>
+      </div>
+      <div>
+        <label class="label">Email Let's Encrypt</label>
+        <input class="input" name="email" type="email" placeholder="admin@domain.com" />
+      </div>
+      <div class="flex items-center" style="padding-top:1.4rem">
+        <label class="flex items-center gap-2 text-sm">
+          <input type="checkbox" name="force_https" value="1" checked /> Force Redirect HTTP &rarr; HTTPS
+        </label>
+      </div>
+      <div class="flex items-center" style="padding-top:1.4rem">
+        <button type="submit" class="btn btn-primary">Terbitkan &amp; Pasang SSL</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2 class="card-title">Status Sertifikat Domain</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Domain</th>
+            <th>Status</th>
+            <th>Issuer</th>
+            <th>Kedaluwarsa</th>
+            <th class="text-right">Aksi</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .Certs}}
+          <tr>
+            <td class="font-semibold">{{.Domain}}</td>
+            <td>
+              {{if .Installed}}
+                <span class="badge badge-success">Aktif ({{.DaysLeft}} hari lagi)</span>
+              {{else}}
+                <span class="badge badge-warning">Belum Ada</span>
+              {{end}}
+            </td>
+            <td class="text-xs text-muted">{{if .Issuer}}{{.Issuer}}{{else}}-{{end}}</td>
+            <td class="text-xs">{{if .Installed}}{{.ExpiresAt.Format "2006-01-02"}}{{else}}-{{end}}</td>
+            <td class="text-right">
+              {{if .Installed}}
+              <form method="POST" action="/ssl/revoke" style="display:inline" onsubmit="return confirm('Cabut sertifikat SSL untuk {{.Domain}}?')">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}" />
+                <input type="hidden" name="domain" value="{{.Domain}}" />
+                <button type="submit" class="btn btn-danger btn-sm">Revoke</button>
+              </form>
+              {{end}}
+            </td>
+          </tr>
+          {{else}}
+          <tr><td colspan="5" class="text-muted">Tambahkan situs terlebih dahulu di menu Manajemen Situs.</td></tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+{{template "footer" .}}

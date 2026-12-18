@@ -1,0 +1,715 @@
+package server
+
+import (
+	"encoding/json"
+	"fmt"
+	"html/template"
+	"io/fs"
+	"net/http"
+	"net/url"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/agus-salim/tengine-panel/internal/auth"
+	"github.com/agus-salim/tengine-panel/internal/backup"
+	"github.com/agus-salim/tengine-panel/internal/config"
+	"github.com/agus-salim/tengine-panel/internal/database"
+	"github.com/agus-salim/tengine-panel/internal/filemanager"
+	"github.com/agus-salim/tengine-panel/internal/php"
+	"github.com/agus-salim/tengine-panel/internal/ssl"
+	"github.com/agus-salim/tengine-panel/internal/store"
+	"github.com/agus-salim/tengine-panel/internal/system"
+	"github.com/agus-salim/tengine-panel/internal/tengine"
+	"github.com/agus-salim/tengine-panel/web"
+)
+
+type Server struct {
+	cfg     *config.Config
+	store   *store.Store
+	auth    *auth.Manager
+	tengine *tengine.Manager
+	ssl     *ssl.Manager
+	fm      *filemanager.Manager
+	backup  *backup.Manager
+	tmpl    *template.Template
+	mux     *http.ServeMux
+}
+
+func New(cfg *config.Config, st *store.Store) (*Server, error) {
+	fm, err := filemanager.NewManager(cfg.FileManagerRoot)
+	if err != nil {
+		return nil, err
+	}
+	tm := tengine.NewManager(cfg, st)
+	tmpl, err := template.ParseFS(web.FS, "templates/*.html")
+	if err != nil {
+		return nil, fmt.Errorf("parse templates: %w", err)
+	}
+
+	s := &Server{
+		cfg:     cfg,
+		store:   st,
+		auth:    auth.NewManager(st),
+		tengine: tm,
+		ssl:     ssl.NewManager(cfg, st, tm),
+		fm:      fm,
+		backup:  backup.NewManager(cfg, st),
+		tmpl:    tmpl,
+		mux:     http.NewServeMux(),
+	}
+	s.routes()
+	return s, nil
+}
+
+func (s *Server) AuthManager() *auth.Manager {
+	return s.auth
+}
+
+func (s *Server) Handler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "same-origin")
+		s.mux.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) routes() {
+	assetsFS, _ := fs.Sub(web.FS, "assets")
+	s.mux.Handle("/assets/", http.StripPrefix("/assets/", http.FileServer(http.FS(assetsFS))))
+
+	s.mux.HandleFunc("/login", s.handleLogin)
+	s.mux.HandleFunc("/logout", s.auth.RequireAuth(s.handleLogout))
+
+	s.mux.HandleFunc("/", s.auth.RequireAuth(s.handleDashboard))
+	s.mux.HandleFunc("/sites", s.auth.RequireAuth(s.handleSites))
+	s.mux.HandleFunc("/sites/save", s.auth.RequireAuth(s.handleSiteSave))
+	s.mux.HandleFunc("/sites/delete", s.auth.RequireAuth(s.handleSiteDelete))
+
+	s.mux.HandleFunc("/php", s.auth.RequireAuth(s.handlePHP))
+	s.mux.HandleFunc("/php/limits", s.auth.RequireAuth(s.handlePHPLimits))
+
+	s.mux.HandleFunc("/databases", s.auth.RequireAuth(s.handleDatabases))
+	s.mux.HandleFunc("/databases/create", s.auth.RequireAuth(s.handleDatabaseCreate))
+	s.mux.HandleFunc("/databases/delete", s.auth.RequireAuth(s.handleDatabaseDelete))
+	s.mux.HandleFunc("/databases/delete-user", s.auth.RequireAuth(s.handleDatabaseDeleteUser))
+
+	s.mux.HandleFunc("/ssl", s.auth.RequireAuth(s.handleSSL))
+	s.mux.HandleFunc("/ssl/issue", s.auth.RequireAuth(s.handleSSLIssue))
+	s.mux.HandleFunc("/ssl/renew", s.auth.RequireAuth(s.handleSSLRenew))
+	s.mux.HandleFunc("/ssl/revoke", s.auth.RequireAuth(s.handleSSLRevoke))
+
+	s.mux.HandleFunc("/files", s.auth.RequireAuth(s.handleFiles))
+	s.mux.HandleFunc("/files/upload", s.auth.RequireAuth(s.handleFileUpload))
+	s.mux.HandleFunc("/files/download", s.auth.RequireAuth(s.handleFileDownload))
+	s.mux.HandleFunc("/files/save-text", s.auth.RequireAuth(s.handleFileSaveText))
+
+	s.mux.HandleFunc("/backups", s.auth.RequireAuth(s.handleBackups))
+	s.mux.HandleFunc("/backups/create", s.auth.RequireAuth(s.handleBackupCreate))
+	s.mux.HandleFunc("/backups/gdrive", s.auth.RequireAuth(s.handleBackupGDrive))
+	s.mux.HandleFunc("/backups/download", s.auth.RequireAuth(s.handleBackupDownload))
+	s.mux.HandleFunc("/backups/delete", s.auth.RequireAuth(s.handleBackupDelete))
+
+	s.mux.HandleFunc("/settings", s.auth.RequireAuth(s.handleSettings))
+	s.mux.HandleFunc("/settings/password", s.auth.RequireAuth(s.handleChangePassword))
+
+	// JSON APIs
+	s.mux.HandleFunc("/api/service", s.auth.RequireAuth(s.apiServiceControl))
+	s.mux.HandleFunc("/api/tengine/test", s.auth.RequireAuth(s.apiTengineTest))
+	s.mux.HandleFunc("/api/files/create", s.auth.RequireAuth(s.apiFileCreate))
+	s.mux.HandleFunc("/api/files/rename", s.auth.RequireAuth(s.apiFileRename))
+	s.mux.HandleFunc("/api/files/delete", s.auth.RequireAuth(s.apiFileDelete))
+	s.mux.HandleFunc("/api/files/compress", s.auth.RequireAuth(s.apiFileCompress))
+	s.mux.HandleFunc("/api/files/extract", s.auth.RequireAuth(s.apiFileExtract))
+	s.mux.HandleFunc("/api/backups/gdrive/test", s.auth.RequireAuth(s.apiGDriveTest))
+}
+
+func (s *Server) baseData(r *http.Request, title, active string) map[string]any {
+	sess := s.auth.GetSession(r)
+	username, csrf := "", ""
+	if sess != nil {
+		username = sess.Username
+		csrf = sess.CSRFToken
+	}
+	return map[string]any{
+		"Title":     title,
+		"Active":    active,
+		"Username":  username,
+		"CSRFToken": csrf,
+		"Flash":     r.URL.Query().Get("flash"),
+		"Error":     r.URL.Query().Get("error"),
+	}
+}
+
+func (s *Server) render(w http.ResponseWriter, name string, data any) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := s.tmpl.ExecuteTemplate(w, name, data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func redirectMsg(w http.ResponseWriter, r *http.Request, path, key, msg string) {
+	http.Redirect(w, r, path+"?"+key+"="+url.QueryEscape(msg), http.StatusSeeOther)
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// --- Auth ---
+
+func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		if s.auth.GetSession(r) != nil {
+			http.Redirect(w, r, "/", http.StatusSeeOther)
+			return
+		}
+		s.render(w, "login.html", map[string]any{"Error": ""})
+		return
+	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	_, err := s.auth.Login(w, r, r.FormValue("username"), r.FormValue("password"))
+	if err != nil {
+		s.render(w, "login.html", map[string]any{"Error": err.Error()})
+		return
+	}
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	s.auth.Logout(w, r)
+	http.Redirect(w, r, "/login", http.StatusSeeOther)
+}
+
+// --- Dashboard ---
+
+func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/" {
+		http.NotFound(w, r)
+		return
+	}
+	data := s.baseData(r, "Dashboard Server", "dashboard")
+	data["Stats"] = system.GetStats()
+
+	tengineSvc := system.CheckService("tengine")
+	if tengineSvc.State == "not-found" {
+		tengineSvc = system.CheckService("nginx")
+	}
+	tengineSvc.Label = "Tengine Web Server"
+
+	mariadbSvc := system.CheckService("mariadb")
+	if mariadbSvc.State == "not-found" {
+		mariadbSvc = system.CheckService("mysql")
+	}
+	mariadbSvc.Label = "MariaDB / MySQL"
+
+	pgSvc := system.CheckService("postgresql")
+	pgSvc.Label = "PostgreSQL"
+
+	services := []system.ServiceStatus{tengineSvc, mariadbSvc, pgSvc}
+	for _, pv := range php.DetectVersions() {
+		services = append(services, system.ServiceStatus{
+			Name:   pv.Service,
+			Label:  "PHP " + pv.Version + " FPM",
+			Active: pv.Active,
+			State:  pv.State,
+		})
+	}
+	data["Services"] = services
+
+	errLog, err := system.TailFile(filepath.Join(s.cfg.TengineLogDir, "error.log"), 100)
+	if err != nil {
+		errLog = "(Log belum tersedia: " + err.Error() + ")"
+	}
+	accLog, err := system.TailFile(filepath.Join(s.cfg.TengineLogDir, "access.log"), 100)
+	if err != nil {
+		accLog = "(Log belum tersedia: " + err.Error() + ")"
+	}
+	data["ErrorLog"] = errLog
+	data["AccessLog"] = accLog
+
+	s.render(w, "dashboard.html", data)
+}
+
+// --- Sites ---
+
+func (s *Server) handleSites(w http.ResponseWriter, r *http.Request) {
+	data := s.baseData(r, "Manajemen Situs", "sites")
+	sites, _ := s.store.ListSites()
+	data["Sites"] = sites
+	data["PHPVersions"] = php.DetectVersions()
+	s.render(w, "sites.html", data)
+}
+
+func (s *Server) handleSiteSave(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Redirect(w, r, "/sites", http.StatusSeeOther)
+		return
+	}
+	domain := strings.TrimSpace(strings.ToLower(r.FormValue("domain")))
+	existing, _ := s.store.GetSiteByDomain(domain)
+	site := &store.Site{
+		Domain:      domain,
+		Aliases:     strings.TrimSpace(r.FormValue("aliases")),
+		RootPath:    strings.TrimSpace(r.FormValue("root_path")),
+		SiteType:    r.FormValue("site_type"),
+		PHPVersion:  r.FormValue("php_version"),
+		ProxyPass:   strings.TrimSpace(r.FormValue("proxy_pass")),
+		RewriteMode: r.FormValue("rewrite_mode"),
+		Enabled:     r.FormValue("enabled") == "1",
+	}
+	if existing != nil {
+		site.SSLEnabled = existing.SSLEnabled
+		site.ForceHTTPS = existing.ForceHTTPS
+	}
+	if err := s.tengine.CreateOrUpdateSite(site); err != nil {
+		redirectMsg(w, r, "/sites", "error", err.Error())
+		return
+	}
+	sess := s.auth.GetSession(r)
+	s.store.AddAuditLog(sess.Username, "site_save", domain, "ok", auth.ClientIP(r))
+	redirectMsg(w, r, "/sites", "flash", "Situs "+domain+" berhasil disimpan dan diterapkan.")
+}
+
+func (s *Server) handleSiteDelete(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Redirect(w, r, "/sites", http.StatusSeeOther)
+		return
+	}
+	domain := strings.TrimSpace(r.FormValue("domain"))
+	if err := s.tengine.DeleteSite(domain, false); err != nil {
+		redirectMsg(w, r, "/sites", "error", err.Error())
+		return
+	}
+	sess := s.auth.GetSession(r)
+	s.store.AddAuditLog(sess.Username, "site_delete", domain, "ok", auth.ClientIP(r))
+	redirectMsg(w, r, "/sites", "flash", "Situs "+domain+" dihapus dari Tengine.")
+}
+
+// --- PHP ---
+
+func (s *Server) handlePHP(w http.ResponseWriter, r *http.Request) {
+	data := s.baseData(r, "Multi PHP-FPM", "php")
+	data["PHPVersions"] = php.DetectVersions()
+	s.render(w, "php.html", data)
+}
+
+func (s *Server) handlePHPLimits(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Redirect(w, r, "/php", http.StatusSeeOther)
+		return
+	}
+	ver := r.FormValue("version")
+	updates := map[string]string{
+		"memory_limit":        r.FormValue("memory_limit"),
+		"upload_max_filesize": r.FormValue("upload_max_filesize"),
+		"post_max_size":       r.FormValue("post_max_size"),
+		"max_execution_time":  r.FormValue("max_execution_time"),
+	}
+	if err := php.UpdateLimits(ver, updates); err != nil {
+		redirectMsg(w, r, "/php", "error", err.Error())
+		return
+	}
+	redirectMsg(w, r, "/php", "flash", "Konfigurasi PHP "+ver+" diperbarui dan service di-restart.")
+}
+
+// --- Databases ---
+
+func (s *Server) handleDatabases(w http.ResponseWriter, r *http.Request) {
+	data := s.baseData(r, "Manajemen Database", "databases")
+	data["Engines"] = []database.EngineStatus{
+		database.GetMariaDBStatus(),
+		database.GetPostgresStatus(),
+	}
+	s.render(w, "databases.html", data)
+}
+
+func (s *Server) handleDatabaseCreate(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Redirect(w, r, "/databases", http.StatusSeeOther)
+		return
+	}
+	engine := r.FormValue("engine")
+	dbName := strings.TrimSpace(r.FormValue("db_name"))
+	dbUser := strings.TrimSpace(r.FormValue("db_user"))
+	dbPass := r.FormValue("db_pass")
+	generated := false
+	if dbUser != "" && dbPass == "" {
+		tok, _ := auth.RandomToken(10)
+		dbPass = tok
+		generated = true
+	}
+	if err := database.CreateDatabase(engine, dbName, dbUser, dbPass); err != nil {
+		redirectMsg(w, r, "/databases", "error", err.Error())
+		return
+	}
+	msg := "Database " + dbName + " berhasil dibuat."
+	if generated {
+		msg += " Password acak user " + dbUser + ": " + dbPass
+	}
+	redirectMsg(w, r, "/databases", "flash", msg)
+}
+
+func (s *Server) handleDatabaseDelete(w http.ResponseWriter, r *http.Request) {
+	if err := database.DeleteDatabase(r.FormValue("engine"), r.FormValue("db_name")); err != nil {
+		redirectMsg(w, r, "/databases", "error", err.Error())
+		return
+	}
+	redirectMsg(w, r, "/databases", "flash", "Database berhasil dihapus.")
+}
+
+func (s *Server) handleDatabaseDeleteUser(w http.ResponseWriter, r *http.Request) {
+	if err := database.DeleteUser(r.FormValue("engine"), r.FormValue("username")); err != nil {
+		redirectMsg(w, r, "/databases", "error", err.Error())
+		return
+	}
+	redirectMsg(w, r, "/databases", "flash", "User database berhasil dihapus.")
+}
+
+// --- SSL ---
+
+func (s *Server) handleSSL(w http.ResponseWriter, r *http.Request) {
+	data := s.baseData(r, "SSL Let's Encrypt", "ssl")
+	sites, _ := s.store.ListSites()
+	var certs []ssl.CertInfo
+	for _, st := range sites {
+		certs = append(certs, s.ssl.GetCertInfo(st.Domain))
+	}
+	data["Sites"] = sites
+	data["Certs"] = certs
+	data["CertbotInstalled"] = s.ssl.CertbotInstalled()
+	s.render(w, "ssl.html", data)
+}
+
+func (s *Server) handleSSLIssue(w http.ResponseWriter, r *http.Request) {
+	domain := r.FormValue("domain")
+	email := r.FormValue("email")
+	force := r.FormValue("force_https") == "1"
+	if _, err := s.ssl.Issue(domain, email, force); err != nil {
+		redirectMsg(w, r, "/ssl", "error", err.Error())
+		return
+	}
+	redirectMsg(w, r, "/ssl", "flash", "Sertifikat SSL untuk "+domain+" berhasil diterbitkan & dipasang.")
+}
+
+func (s *Server) handleSSLRenew(w http.ResponseWriter, r *http.Request) {
+	if _, err := s.ssl.RenewAll(); err != nil {
+		redirectMsg(w, r, "/ssl", "error", err.Error())
+		return
+	}
+	redirectMsg(w, r, "/ssl", "flash", "Pembaruan sertifikat SSL selesai.")
+}
+
+func (s *Server) handleSSLRevoke(w http.ResponseWriter, r *http.Request) {
+	domain := r.FormValue("domain")
+	if _, err := s.ssl.Revoke(domain); err != nil {
+		redirectMsg(w, r, "/ssl", "error", err.Error())
+		return
+	}
+	redirectMsg(w, r, "/ssl", "flash", "Sertifikat SSL untuk "+domain+" telah dicabut.")
+}
+
+// --- File Manager ---
+
+func (s *Server) handleFiles(w http.ResponseWriter, r *http.Request) {
+	data := s.baseData(r, "File Manager", "files")
+	curPath := strings.Trim(strings.ReplaceAll(r.URL.Query().Get("path"), "\\", "/"), "/")
+	entries, err := s.fm.List(curPath)
+	if err != nil {
+		data["Error"] = err.Error()
+	}
+	parent := ""
+	if curPath != "" {
+		p := filepath.ToSlash(filepath.Dir(curPath))
+		if p != "." {
+			parent = p
+		}
+	}
+	if editFile := r.URL.Query().Get("edit"); editFile != "" {
+		content, eErr := s.fm.ReadText(editFile)
+		if eErr != nil {
+			data["Error"] = eErr.Error()
+		} else {
+			data["EditFile"] = editFile
+			data["EditContent"] = content
+		}
+	}
+	data["Root"] = s.fm.Root()
+	data["CurrentPath"] = curPath
+	data["ParentPath"] = parent
+	data["Entries"] = entries
+	s.render(w, "files.html", data)
+}
+
+func (s *Server) handleFileUpload(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseMultipartForm(64 << 20); err != nil {
+		redirectMsg(w, r, "/files", "error", err.Error())
+		return
+	}
+	dir := r.FormValue("dir")
+	f, hdr, err := r.FormFile("file")
+	if err != nil {
+		redirectMsg(w, r, "/files", "error", err.Error())
+		return
+	}
+	defer f.Close()
+	if err := s.fm.SaveUpload(dir, hdr.Filename, f); err != nil {
+		redirectMsg(w, r, "/files", "error", err.Error())
+		return
+	}
+	http.Redirect(w, r, "/files?path="+url.QueryEscape(dir)+"&flash="+url.QueryEscape("File berhasil diunggah"), http.StatusSeeOther)
+}
+
+func (s *Server) handleFileDownload(w http.ResponseWriter, r *http.Request) {
+	rel := r.URL.Query().Get("path")
+	full, err := s.fm.Resolve(rel)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusForbidden)
+		return
+	}
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filepath.Base(full)))
+	http.ServeFile(w, r, full)
+}
+
+func (s *Server) handleFileSaveText(w http.ResponseWriter, r *http.Request) {
+	path := r.FormValue("path")
+	dir := r.FormValue("dir")
+	if err := s.fm.WriteText(path, r.FormValue("content")); err != nil {
+		redirectMsg(w, r, "/files", "error", err.Error())
+		return
+	}
+	http.Redirect(w, r, "/files?path="+url.QueryEscape(dir)+"&flash="+url.QueryEscape("File disimpan"), http.StatusSeeOther)
+}
+
+// --- Backups ---
+
+func (s *Server) handleBackups(w http.ResponseWriter, r *http.Request) {
+	data := s.baseData(r, "Backup Lokal & Google Drive", "backups")
+	sites, _ := s.store.ListSites()
+	backups, _ := s.store.ListBackups()
+	gCfg, _ := s.backup.LoadGDriveConfig()
+	sched, _ := s.store.GetSetting("backup_schedule")
+	if sched == "" {
+		sched = "disabled"
+	}
+	data["Sites"] = sites
+	data["Backups"] = backups
+	data["GDrive"] = gCfg
+	data["Schedule"] = sched
+	s.render(w, "backups.html", data)
+}
+
+func (s *Server) handleBackupCreate(w http.ResponseWriter, r *http.Request) {
+	target := r.FormValue("target")
+	upload := r.FormValue("upload_gdrive") == "1"
+	rec, err := s.backup.CreateBackup(target, upload)
+	if err != nil {
+		redirectMsg(w, r, "/backups", "error", err.Error())
+		return
+	}
+	redirectMsg(w, r, "/backups", "flash", "Backup "+rec.Name+" selesai: "+rec.Message)
+}
+
+func (s *Server) handleBackupGDrive(w http.ResponseWriter, r *http.Request) {
+	gCfg := backup.GDriveConfig{
+		Enabled:            r.FormValue("enabled") == "1",
+		AuthMode:           r.FormValue("auth_mode"),
+		FolderID:           strings.TrimSpace(r.FormValue("folder_id")),
+		ServiceAccountJSON: strings.TrimSpace(r.FormValue("service_account_json")),
+		ClientID:           strings.TrimSpace(r.FormValue("client_id")),
+		ClientSecret:       strings.TrimSpace(r.FormValue("client_secret")),
+		RefreshToken:       strings.TrimSpace(r.FormValue("refresh_token")),
+	}
+	if err := s.backup.SaveGDriveConfig(gCfg); err != nil {
+		redirectMsg(w, r, "/backups", "error", err.Error())
+		return
+	}
+	_ = s.store.SetSetting("backup_schedule", r.FormValue("schedule"))
+	if gCfg.Enabled {
+		_ = s.store.SetSetting("backup_auto_gdrive", "true")
+	} else {
+		_ = s.store.SetSetting("backup_auto_gdrive", "false")
+	}
+	redirectMsg(w, r, "/backups", "flash", "Konfigurasi Google Drive & jadwal backup disimpan.")
+}
+
+func (s *Server) handleBackupDownload(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
+	rec, err := s.store.GetBackup(id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", rec.Name))
+	http.ServeFile(w, r, rec.FilePath)
+}
+
+func (s *Server) handleBackupDelete(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(r.FormValue("id"), 10, 64)
+	if err := s.backup.DeleteBackup(id); err != nil {
+		redirectMsg(w, r, "/backups", "error", err.Error())
+		return
+	}
+	redirectMsg(w, r, "/backups", "flash", "Backup berhasil dihapus.")
+}
+
+// --- Settings & Audit ---
+
+func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
+	data := s.baseData(r, "Pengaturan & Log Audit", "settings")
+	logs, _ := s.store.ListAuditLogs(50)
+	data["AuditLogs"] = logs
+	s.render(w, "settings.html", data)
+}
+
+func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
+	sess := s.auth.GetSession(r)
+	hash, err := auth.HashPassword(r.FormValue("new_password"))
+	if err != nil {
+		redirectMsg(w, r, "/settings", "error", err.Error())
+		return
+	}
+	if err := s.store.UpdateUserPassword(sess.Username, hash); err != nil {
+		redirectMsg(w, r, "/settings", "error", err.Error())
+		return
+	}
+	s.store.AddAuditLog(sess.Username, "change_password", sess.Username, "ok", auth.ClientIP(r))
+	redirectMsg(w, r, "/settings", "flash", "Password admin berhasil diperbarui.")
+}
+
+// --- JSON APIs ---
+
+func (s *Server) apiServiceControl(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Service string `json:"service"`
+		Action  string `json:"action"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if err := system.ControlService(req.Service, req.Action); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": fmt.Sprintf("Service %s %s berhasil", req.Service, req.Action)})
+}
+
+func (s *Server) apiTengineTest(w http.ResponseWriter, r *http.Request) {
+	out, err := s.tengine.TestConfig()
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error() + " " + out})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "Konfigurasi Tengine valid: " + out})
+}
+
+func (s *Server) apiFileCreate(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Type string `json:"type"`
+		Path string `json:"path"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	var err error
+	if req.Type == "dir" {
+		err = s.fm.CreateDir(req.Path)
+	} else {
+		err = s.fm.CreateFile(req.Path)
+	}
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) apiFileRename(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		OldPath string `json:"old_path"`
+		NewPath string `json:"new_path"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if err := s.fm.Rename(req.OldPath, req.NewPath); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) apiFileDelete(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Path string `json:"path"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if err := s.fm.Delete(req.Path); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) apiFileCompress(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Paths  []string `json:"paths"`
+		Dest   string   `json:"dest"`
+		Format string   `json:"format"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if err := s.fm.Compress(req.Paths, req.Dest, req.Format); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) apiFileExtract(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Path string `json:"path"`
+		Dest string `json:"dest"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if err := s.fm.Extract(req.Path, req.Dest); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) apiGDriveTest(w http.ResponseWriter, r *http.Request) {
+	gCfg, err := s.backup.LoadGDriveConfig()
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	folders, err := backup.TestDriveConnection(gCfg)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":      true,
+		"message": fmt.Sprintf("Koneksi Google Drive sukses! Ditemukan %d folder.", len(folders)),
+		"folders": folders,
+	})
+}

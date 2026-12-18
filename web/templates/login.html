@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login — Tengine Panel</title>
+  <link rel="stylesheet" href="/assets/css/app.css" />
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+  <div class="card w-full max-w-md p-6">
+    <div class="flex items-center justify-between mb-6">
+      <div>
+        <h1 class="text-xl font-bold" style="margin:0">Tengine Panel</h1>
+        <p class="text-xs text-muted" style="margin:0.25rem 0 0">VPS &amp; Hosting Control Panel</p>
+      </div>
+      <span class="brand-badge">v1.0</span>
+    </div>
+    {{if .Error}}<div class="alert alert-error">{{.Error}}</div>{{end}}
+    <form method="POST" action="/login" class="flex flex-col gap-4">
+      <div>
+        <label class="label" for="username">Username</label>
+        <input class="input" id="username" name="username" type="text" required autofocus autocomplete="username" />
+      </div>
+      <div>
+        <label class="label" for="password">Password</label>
+        <input class="input" id="password" name="password" type="password" required autocomplete="current-password" />
+      </div>
+      <button type="submit" class="btn btn-primary w-full">Masuk ke Panel</button>
+    </form>
+  </div>
+</body>
+</html>

@@ -1,0 +1,103 @@
+{{template "header" .}}
+
+<div class="grid grid-cols-1 gap-6">
+  <div class="card">
+    <h2 class="card-title">Buat Database &amp; User Baru</h2>
+    <form method="POST" action="/databases/create" class="grid grid-cols-4 gap-4">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
+      <div>
+        <label class="label">Engine</label>
+        <select class="select" name="engine">
+          <option value="mariadb">MariaDB / MySQL (3306)</option>
+          <option value="postgresql">PostgreSQL (5432)</option>
+        </select>
+      </div>
+      <div>
+        <label class="label">Nama Database</label>
+        <input class="input" name="db_name" placeholder="app_db" required />
+      </div>
+      <div>
+        <label class="label">Username DB (opsional)</label>
+        <input class="input" name="db_user" placeholder="app_user" />
+      </div>
+      <div>
+        <label class="label">Password DB</label>
+        <input class="input" name="db_pass" type="text" placeholder="Kosongkan untuk acak" />
+      </div>
+      <div>
+        <button type="submit" class="btn btn-primary">Buat Database</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="grid grid-cols-2 gap-6">
+    {{range .Engines}}
+    {{$eng := .Engine}}
+    <div class="card">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 class="card-title" style="margin:0;text-transform:uppercase">{{.Engine}}</h2>
+          <div class="text-xs text-muted">Host: {{.Host}} &bull; Port: {{.Port}}</div>
+        </div>
+        {{if .Active}}
+          <span class="badge badge-success">active</span>
+        {{else if .Installed}}
+          <span class="badge badge-danger">inactive</span>
+        {{else}}
+          <span class="badge badge-warning">belum terpasang</span>
+        {{end}}
+      </div>
+
+      <h3 class="text-sm font-semibold mb-2">Daftar Database</h3>
+      <div class="table-wrap mb-4">
+        <table>
+          <thead><tr><th>Nama</th><th class="text-right">Aksi</th></tr></thead>
+          <tbody>
+            {{range .Databases}}
+            <tr>
+              <td class="font-mono">{{.}}</td>
+              <td class="text-right">
+                <form method="POST" action="/databases/delete" style="display:inline" onsubmit="return confirm('Hapus database {{.}}?')">
+                  <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}" />
+                  <input type="hidden" name="engine" value="{{$eng}}" />
+                  <input type="hidden" name="db_name" value="{{.}}" />
+                  <button type="submit" class="btn btn-danger btn-sm">Hapus</button>
+                </form>
+              </td>
+            </tr>
+            {{else}}
+            <tr><td colspan="2" class="text-muted">Tidak ada database user.</td></tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="text-sm font-semibold mb-2">Daftar User</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>User</th><th class="text-right">Aksi</th></tr></thead>
+          <tbody>
+            {{range .Users}}
+            <tr>
+              <td class="font-mono">{{.}}</td>
+              <td class="text-right">
+                <form method="POST" action="/databases/delete-user" style="display:inline" onsubmit="return confirm('Hapus user {{.}}?')">
+                  <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}" />
+                  <input type="hidden" name="engine" value="{{$eng}}" />
+                  <input type="hidden" name="username" value="{{.}}" />
+                  <button type="submit" class="btn btn-danger btn-sm">Hapus</button>
+                </form>
+              </td>
+            </tr>
+            {{else}}
+            <tr><td colspan="2" class="text-muted">Tidak ada user.</td></tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {{end}}
+  </div>
+</div>
+
+{{template "footer" .}}

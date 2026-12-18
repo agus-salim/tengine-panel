@@ -1,0 +1,52 @@
+{{template "header" .}}
+
+<div class="grid grid-cols-2 gap-6">
+  {{range .PHPVersions}}
+  <div class="card">
+    <div class="flex items-center justify-between mb-4">
+      <div>
+        <h2 class="card-title" style="margin:0">PHP {{.Version}} FPM</h2>
+        <div class="text-xs text-muted font-mono">{{.SocketPath}}</div>
+      </div>
+      <div class="flex items-center gap-2">
+        {{if .Active}}
+          <span class="badge badge-success">active</span>
+        {{else}}
+          <span class="badge badge-danger">{{.State}}</span>
+        {{end}}
+        <button class="btn btn-warning btn-sm" onclick="controlService('{{.Service}}','restart')">Restart</button>
+      </div>
+    </div>
+
+    <form method="POST" action="/php/limits" class="grid grid-cols-2 gap-3">
+      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}" />
+      <input type="hidden" name="version" value="{{.Version}}" />
+      <div>
+        <label class="label">memory_limit</label>
+        <input class="input" name="memory_limit" value="{{index .Limits "memory_limit"}}" />
+      </div>
+      <div>
+        <label class="label">upload_max_filesize</label>
+        <input class="input" name="upload_max_filesize" value="{{index .Limits "upload_max_filesize"}}" />
+      </div>
+      <div>
+        <label class="label">post_max_size</label>
+        <input class="input" name="post_max_size" value="{{index .Limits "post_max_size"}}" />
+      </div>
+      <div>
+        <label class="label">max_execution_time</label>
+        <input class="input" name="max_execution_time" value="{{index .Limits "max_execution_time"}}" />
+      </div>
+      <div style="grid-column: span 2">
+        <button type="submit" class="btn btn-primary btn-sm">Simpan Limit &amp; Restart PHP {{.Version}}</button>
+      </div>
+    </form>
+  </div>
+  {{else}}
+  <div class="card" style="grid-column: span 2">
+    <p class="text-muted">Tidak ada PHP-FPM terdeteksi di <code>/etc/php/*/fpm</code>. Pasang terlebih dahulu di Debian/Ubuntu (misal: <code>apt install php8.3-fpm</code>).</p>
+  </div>
+  {{end}}
+</div>
+
+{{template "footer" .}}

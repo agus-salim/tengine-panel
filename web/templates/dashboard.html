@@ -1,0 +1,91 @@
+{{template "header" .}}
+
+<div class="grid grid-cols-4 gap-4 mb-6">
+  <div class="card">
+    <div class="text-xs text-muted">Sistem Operasi</div>
+    <div class="text-lg font-bold mt-2">{{.Stats.OS}}</div>
+    <div class="text-xs text-muted mt-2">{{.Stats.Hostname}} &bull; {{.Stats.Arch}}</div>
+  </div>
+  <div class="card">
+    <div class="text-xs text-muted">Uptime &amp; Load Average</div>
+    <div class="text-lg font-bold mt-2">{{.Stats.Uptime}}</div>
+    <div class="text-xs text-muted mt-2">Load: {{.Stats.Load1}} / {{.Stats.Load5}} / {{.Stats.Load15}} ({{.Stats.CPUCores}} Core)</div>
+  </div>
+  <div class="card">
+    <div class="text-xs text-muted">Penggunaan RAM</div>
+    <div class="text-lg font-bold mt-2">{{.Stats.MemUsedMB}} / {{.Stats.MemTotalMB}} MB</div>
+    <div class="progress"><div class="progress-bar" style="width: {{printf "%.0f" .Stats.MemPercent}}%"></div></div>
+    <div class="text-xs text-muted mt-2">{{printf "%.1f" .Stats.MemPercent}}% terpakai</div>
+  </div>
+  <div class="card">
+    <div class="text-xs text-muted">Penggunaan Disk (/)</div>
+    <div class="text-lg font-bold mt-2">{{printf "%.1f" .Stats.DiskUsedGB}} / {{printf "%.1f" .Stats.DiskTotalGB}} GB</div>
+    <div class="progress"><div class="progress-bar" style="width: {{printf "%.0f" .Stats.DiskPercent}}%"></div></div>
+    <div class="text-xs text-muted mt-2">{{printf "%.1f" .Stats.DiskPercent}}% terpakai</div>
+  </div>
+</div>
+
+<div class="card mb-6">
+  <div class="flex items-center justify-between mb-4">
+    <h2 class="card-title" style="margin:0">Status Layanan Utama (systemd)</h2>
+    <button class="btn btn-secondary btn-sm" onclick="testTengineConfig()">Uji Konfigurasi (tengine -t)</button>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Layanan</th>
+          <th>Status</th>
+          <th class="text-right">Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Services}}
+        <tr>
+          <td class="font-semibold">{{.Label}} <span class="text-xs text-muted font-mono">({{.Name}})</span></td>
+          <td>
+            {{if .Active}}
+              <span class="badge badge-success">active</span>
+            {{else}}
+              <span class="badge badge-danger">{{.State}}</span>
+            {{end}}
+          </td>
+          <td class="text-right">
+            <button class="btn btn-secondary btn-sm" onclick="controlService('{{.Name}}','reload')">Reload</button>
+            <button class="btn btn-warning btn-sm" onclick="controlService('{{.Name}}','restart')">Restart</button>
+            {{if .Active}}
+              <button class="btn btn-danger btn-sm" onclick="controlService('{{.Name}}','stop')">Stop</button>
+            {{else}}
+              <button class="btn btn-success btn-sm" onclick="controlService('{{.Name}}','start')">Start</button>
+            {{end}}
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="grid grid-cols-2 gap-6">
+  <div class="card">
+    <h2 class="card-title">Tengine Error Log (100 baris terakhir)</h2>
+    <pre class="log-box">{{.ErrorLog}}</pre>
+  </div>
+  <div class="card">
+    <h2 class="card-title">Tengine Access Log (100 baris terakhir)</h2>
+    <pre class="log-box">{{.AccessLog}}</pre>
+  </div>
+</div>
+
+<script>
+async function testTengineConfig() {
+  try {
+    const res = await apiPost('/api/tengine/test', {});
+    showToast(res.message || 'Konfigurasi Tengine valid!');
+  } catch (e) {
+    showToast(e.message, true);
+  }
+}
+</script>
+
+{{template "footer" .}}

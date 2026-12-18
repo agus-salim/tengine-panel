@@ -1,0 +1,143 @@
+{{template "header" .}}
+
+<div class="card mb-4">
+  <div class="flex items-center justify-between gap-4" style="flex-wrap:wrap">
+    <div>
+      <div class="text-xs text-muted">Root Direktori: <span class="font-mono">{{.Root}}</span></div>
+      <div class="text-sm font-semibold mt-2">Lokasi: <span class="font-mono">/{{.CurrentPath}}</span>
+        {{if .CurrentPath}}
+          <a href="/files?path={{.ParentPath}}" class="btn btn-secondary btn-sm" style="margin-left:0.5rem">&uarr; Naik</a>
+        {{end}}
+      </div>
+    </div>
+    <div class="flex items-center gap-2" style="flex-wrap:wrap">
+      <button class="btn btn-secondary btn-sm" onclick="createItem('dir')">+ Folder</button>
+      <button class="btn btn-secondary btn-sm" onclick="createItem('file')">+ File</button>
+      <form method="POST" action="/files/upload" enctype="multipart/form-data" class="flex items-center gap-2">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
+        <input type="hidden" name="dir" value="{{.CurrentPath}}" />
+        <input type="file" name="file" required class="text-xs" />
+        <button type="submit" class="btn btn-primary btn-sm">Upload</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+{{if .EditFile}}
+<div class="card mb-4">
+  <div class="flex items-center justify-between mb-4">
+    <h2 class="card-title" style="margin:0">Editor: <span class="font-mono">{{.EditFile}}</span></h2>
+    <a href="/files?path={{.CurrentPath}}" class="btn btn-secondary btn-sm">Tutup Editor</a>
+  </div>
+  <form method="POST" action="/files/save-text">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
+    <input type="hidden" name="path" value="{{.EditFile}}" />
+    <input type="hidden" name="dir" value="{{.CurrentPath}}" />
+    <textarea class="textarea font-mono" name="content" rows="18">{{.EditContent}}</textarea>
+    <div class="mt-4">
+      <button type="submit" class="btn btn-primary">Simpan Perubahan</button>
+    </div>
+  </form>
+</div>
+{{end}}
+
+<div class="card">
+  <div class="flex items-center justify-between mb-4">
+    <h2 class="card-title" style="margin:0">Isi Direktori</h2>
+    <div class="flex items-center gap-2">
+      <button class="btn btn-secondary btn-sm" onclick="compressSelected('zip')">Kompres .zip</button>
+      <button class="btn btn-secondary btn-sm" onclick="compressSelected('tar.gz')">Kompres .tar.gz</button>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th style="width:2rem"><input type="checkbox" id="chkAll" onclick="document.querySelectorAll('.fchk').forEach(c=>c.checked=this.checked)" /></th>
+          <th>Nama</th>
+          <th>Ukuran</th>
+          <th>Permission</th>
+          <th>Diubah</th>
+          <th class="text-right">Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Entries}}
+        <tr>
+          <td><input type="checkbox" class="fchk" value="{{.RelPath}}" /></td>
+          <td>
+            {{if .IsDir}}
+              <a href="/files?path={{.RelPath}}" class="font-semibold">[DIR] {{.Name}}</a>
+            {{else}}
+              <span class="font-mono">{{.Name}}</span>
+            {{end}}
+          </td>
+          <td class="text-xs">{{if .IsDir}}-{{else}}{{.Size}} B{{end}}</td>
+          <td class="font-mono text-xs">{{.Mode}}</td>
+          <td class="text-xs text-muted">{{.ModTime.Format "2006-01-02 15:04"}}</td>
+          <td class="text-right">
+            {{if not .IsDir}}
+              <a href="/files?path={{$.CurrentPath}}&edit={{.RelPath}}" class="btn btn-secondary btn-sm">Edit</a>
+              <a href="/files/download?path={{.RelPath}}" class="btn btn-secondary btn-sm">Unduh</a>
+            {{end}}
+            <button class="btn btn-secondary btn-sm" onclick="renameItem('{{.RelPath}}')">Rename</button>
+            <button class="btn btn-secondary btn-sm" onclick="extractItem('{{.RelPath}}')">Extract</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteItem('{{.RelPath}}')">Hapus</button>
+          </td>
+        </tr>
+        {{else}}
+        <tr><td colspan="6" class="text-muted">Direktori kosong.</td></tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const curDir = "{{.CurrentPath}}";
+async function createItem(type) {
+  const name = prompt(type === 'dir' ? 'Nama folder baru:' : 'Nama file baru:');
+  if (!name) return;
+  const rel = curDir ? curDir + '/' + name : name;
+  try {
+    await apiPost('/api/files/create', { type, path: rel });
+    location.reload();
+  } catch (e) { showToast(e.message, true); }
+}
+async function renameItem(oldPath) {
+  const newPath = prompt('Path/nama baru:', oldPath);
+  if (!newPath || newPath === oldPath) return;
+  try {
+    await apiPost('/api/files/rename', { old_path: oldPath, new_path: newPath });
+    location.reload();
+  } catch (e) { showToast(e.message, true); }
+}
+async function deleteItem(path) {
+  if (!confirm('Hapus ' + path + '?')) return;
+  try {
+    await apiPost('/api/files/delete', { path });
+    location.reload();
+  } catch (e) { showToast(e.message, true); }
+}
+async function compressSelected(format) {
+  const paths = Array.from(document.querySelectorAll('.fchk:checked')).map(c => c.value);
+  if (paths.length === 0) return showToast('Pilih minimal satu file/folder', true);
+  const name = prompt('Nama arsip output (tanpa ekstensi):', 'archive');
+  if (!name) return;
+  const dest = (curDir ? curDir + '/' : '') + name + '.' + format;
+  try {
+    await apiPost('/api/files/compress', { paths, dest, format });
+    location.reload();
+  } catch (e) { showToast(e.message, true); }
+}
+async function extractItem(path) {
+  const dest = prompt('Ekstrak ke folder:', curDir);
+  if (dest === null) return;
+  try {
+    await apiPost('/api/files/extract', { path, dest });
+    location.reload();
+  } catch (e) { showToast(e.message, true); }
+}
+</script>
+
+{{template "footer" .}}

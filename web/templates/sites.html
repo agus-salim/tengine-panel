@@ -1,0 +1,118 @@
+{{template "header" .}}
+
+<div class="grid grid-cols-1 gap-6">
+  <div class="card">
+    <h2 class="card-title">Tambah / Perbarui Situs</h2>
+    <form method="POST" action="/sites/save" class="grid grid-cols-4 gap-4">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
+      <div>
+        <label class="label">Domain / Subdomain</label>
+        <input class="input" name="domain" placeholder="contoh.com" required />
+      </div>
+      <div>
+        <label class="label">Alias (opsional)</label>
+        <input class="input" name="aliases" placeholder="www.contoh.com" />
+      </div>
+      <div>
+        <label class="label">Tipe Situs</label>
+        <select class="select" name="site_type">
+          <option value="php">PHP (PHP-FPM)</option>
+          <option value="static">Static HTML</option>
+          <option value="spa">SPA (React/Vue/Vite)</option>
+          <option value="proxy">Reverse Proxy</option>
+        </select>
+      </div>
+      <div>
+        <label class="label">Versi PHP</label>
+        <select class="select" name="php_version">
+          <option value="">-- Tidak Pakai PHP --</option>
+          {{range .PHPVersions}}
+          <option value="{{.Version}}">PHP {{.Version}}</option>
+          {{end}}
+        </select>
+      </div>
+      <div>
+        <label class="label">Mode Rewrite</label>
+        <select class="select" name="rewrite_mode">
+          <option value="default">Default</option>
+          <option value="laravel">Laravel / Symfony</option>
+          <option value="wordpress">WordPress</option>
+          <option value="spa">SPA (History Mode)</option>
+        </select>
+      </div>
+      <div>
+        <label class="label">Proxy Pass URL (jika Reverse Proxy)</label>
+        <input class="input" name="proxy_pass" placeholder="http://127.0.0.1:3000" />
+      </div>
+      <div>
+        <label class="label">Document Root (opsional)</label>
+        <input class="input" name="root_path" placeholder="/var/www/domain/public" />
+      </div>
+      <div class="flex items-center gap-4" style="padding-top:1.4rem">
+        <label class="flex items-center gap-2 text-sm">
+          <input type="checkbox" name="enabled" value="1" checked /> Aktif
+        </label>
+        <button type="submit" class="btn btn-primary">Simpan &amp; Terapkan</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2 class="card-title">Daftar Situs Terkelola</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Domain</th>
+            <th>Tipe / PHP</th>
+            <th>Root Path</th>
+            <th>SSL</th>
+            <th>Status</th>
+            <th class="text-right">Aksi</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .Sites}}
+          <tr>
+            <td>
+              <strong>{{.Domain}}</strong>
+              {{if .Aliases}}<div class="text-xs text-muted">{{.Aliases}}</div>{{end}}
+            </td>
+            <td>
+              <span class="badge badge-info">{{.SiteType}}</span>
+              {{if .PHPVersion}}<span class="badge badge-secondary">PHP {{.PHPVersion}}</span>{{end}}
+            </td>
+            <td class="font-mono text-xs">{{.RootPath}}</td>
+            <td>
+              {{if .SSLEnabled}}
+                <span class="badge badge-success">HTTPS{{if .ForceHTTPS}} (Force){{end}}</span>
+              {{else}}
+                <span class="badge badge-warning">HTTP</span>
+              {{end}}
+            </td>
+            <td>
+              {{if .Enabled}}
+                <span class="badge badge-success">Aktif</span>
+              {{else}}
+                <span class="badge badge-danger">Nonaktif</span>
+              {{end}}
+            </td>
+            <td class="text-right">
+              <a class="btn btn-secondary btn-sm" href="/files?path={{.Domain}}">Files</a>
+              <form method="POST" action="/sites/delete" style="display:inline" onsubmit="return confirm('Hapus situs {{.Domain}}?')">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}" />
+                <input type="hidden" name="domain" value="{{.Domain}}" />
+                <button type="submit" class="btn btn-danger btn-sm">Hapus</button>
+              </form>
+            </td>
+          </tr>
+          {{else}}
+          <tr><td colspan="6" class="text-muted">Belum ada situs yang ditambahkan.</td></tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+{{template "footer" .}}

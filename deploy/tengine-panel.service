@@ -1,0 +1,14 @@
+[Unit]
+Description=Tengine VPS Control Panel
+After=network.target mariadb.service postgresql.service
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/local/bin/tengine-panel --config /etc/tengine-panel/config.json
+Restart=on-failure
+RestartSec=5s
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
