@@ -4,7 +4,7 @@
   <div class="flex items-center justify-between mb-4">
     <div>
       <h2 class="card-title" style="margin:0">Katalog Aplikasi Server (Debian &amp; Ubuntu)</h2>
-      <div class="text-xs text-muted">Pasang atau hapus Web Server, Database, Multi-PHP, dan Certbot langsung dari panel.</div>
+      <div class="text-xs text-muted">Pasang atau hapus Web Server, Database, Adminer, Multi-PHP, dan Certbot langsung dari panel.</div>
     </div>
   </div>
 
@@ -37,9 +37,9 @@
           <td class="font-mono text-xs">{{if .Version}}{{.Version}}{{else}}-{{end}}</td>
           <td class="text-right">
             {{if .Installed}}
-              <button class="btn btn-danger btn-sm" onclick="runAppAction('{{.ID}}','remove')">Hapus</button>
+              <button class="btn btn-danger btn-sm" onclick="confirmAppAction('{{.ID}}','{{.Name}}','remove')">Hapus</button>
             {{else}}
-              <button class="btn btn-primary btn-sm" onclick="runAppAction('{{.ID}}','install')">Pasang</button>
+              <button class="btn btn-primary btn-sm" onclick="confirmAppAction('{{.ID}}','{{.Name}}','install')">Pasang</button>
             {{end}}
           </td>
         </tr>
@@ -49,26 +49,98 @@
   </div>
 </div>
 
-<div class="card">
-  <div class="flex items-center justify-between mb-2">
-    <h2 class="card-title" style="margin:0">Log Proses Instalasi</h2>
-    <span id="jobBadge" class="badge badge-info">Idle</span>
+<!-- Modal Konfirmasi Pasang / Hapus -->
+<div id="appConfirmModal" style="display:none;position:fixed;inset:0;z-index:100;background:rgba(2,6,23,0.75);align-items:center;justify-content:center;padding:1rem">
+  <div class="card w-full max-w-md">
+    <div class="flex items-center justify-between mb-4">
+      <div class="flex items-center gap-2">
+        <i data-lucide="package" data-size="18"></i>
+        <h2 id="confirmTitle" class="card-title" style="margin:0">Konfirmasi Aplikasi</h2>
+      </div>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="closeConfirmModal()">
+        <i data-lucide="x" data-size="15"></i>
+      </button>
+    </div>
+    <p id="confirmDesc" class="text-sm text-muted mb-6"></p>
+    <div class="flex gap-2" style="justify-content:flex-end">
+      <button type="button" class="btn btn-secondary" onclick="closeConfirmModal()">Batal</button>
+      <button type="button" id="confirmSubmitBtn" class="btn btn-primary" onclick="executeAppAction()">Lanjutkan</button>
+    </div>
   </div>
-  <pre id="jobLog" class="log-box">Siap memasang aplikasi...</pre>
+</div>
+
+<!-- Modal Progress Instalasi / Penghapusan -->
+<div id="appProgressModal" style="display:none;position:fixed;inset:0;z-index:110;background:rgba(2,6,23,0.8);align-items:center;justify-content:center;padding:1rem">
+  <div class="card w-full" style="max-width:44rem">
+    <div class="flex items-center justify-between mb-3">
+      <div class="flex items-center gap-2">
+        <i data-lucide="terminal" data-size="18"></i>
+        <h2 id="progressTitle" class="card-title" style="margin:0">Memproses Aplikasi...</h2>
+      </div>
+      <span id="jobBadge" class="badge badge-warning">Berjalan</span>
+    </div>
+
+    <div class="progress mb-4" style="height:0.65rem">
+      <div id="jobProgressBar" class="progress-bar" style="width:15%;transition:width 0.4s ease"></div>
+    </div>
+
+    <pre id="jobLog" class="log-box" style="max-height:18rem">Menyiapkan proses...</pre>
+
+    <div class="flex gap-2 mt-4" style="justify-content:flex-end">
+      <button type="button" id="btnCloseProgress" class="btn btn-primary" style="display:none" onclick="location.reload()">Selesai &amp; Muat Ulang</button>
+    </div>
+  </div>
 </div>
 
 <script>
 let pollTimer = null;
+let wasRunning = false;
+let pendingApp = null;
+let progressPct = 10;
 
-async function runAppAction(appId, action) {
-  const label = action === 'install' ? 'memasang' : 'menghapus';
-  if (!confirm(`Yakin ingin ${label} ${appId}?`)) return;
+const confirmModal = document.getElementById('appConfirmModal');
+const progressModal = document.getElementById('appProgressModal');
+
+function confirmAppAction(appId, appName, action) {
+  pendingApp = { appId, appName, action };
+  const isInstall = action === 'install';
+  document.getElementById('confirmTitle').textContent = isInstall ? 'Pasang Aplikasi' : 'Hapus Aplikasi';
+  document.getElementById('confirmDesc').innerHTML = isInstall
+    ? `Apakah Anda yakin ingin memasang <strong>${appName}</strong> di server ini?`
+    : `Apakah Anda yakin ingin menghapus <strong>${appName}</strong> dari server ini?`;
+  const btn = document.getElementById('confirmSubmitBtn');
+  btn.className = 'btn ' + (isInstall ? 'btn-primary' : 'btn-danger');
+  btn.textContent = isInstall ? 'Pasang Sekarang' : 'Hapus Sekarang';
+  confirmModal.style.display = 'flex';
+}
+
+function closeConfirmModal() {
+  confirmModal.style.display = 'none';
+}
+
+async function executeAppAction() {
+  if (!pendingApp) return;
+  const { appId, appName, action } = pendingApp;
+  closeConfirmModal();
+
+  progressPct = 15;
+  document.getElementById('progressTitle').textContent = (action === 'install' ? 'Memasang ' : 'Menghapus ') + appName;
+  document.getElementById('jobProgressBar').style.width = '15%';
+  document.getElementById('jobProgressBar').style.background = 'var(--primary)';
+  document.getElementById('btnCloseProgress').style.display = 'none';
+  document.getElementById('jobLog').textContent = 'Memulai proses...\n';
+  progressModal.style.display = 'flex';
+
   try {
     await apiPost('/api/apps/action', { app_id: appId, action });
-    showToast(`Proses ${label} ${appId} dimulai...`);
+    wasRunning = true;
     startPolling();
   } catch (e) {
-    showToast(e.message, true);
+    document.getElementById('jobBadge').className = 'badge badge-danger';
+    document.getElementById('jobBadge').textContent = 'Gagal';
+    document.getElementById('jobProgressBar').style.background = 'var(--danger)';
+    document.getElementById('jobLog').textContent += '\nError: ' + e.message;
+    document.getElementById('btnCloseProgress').style.display = 'inline-flex';
   }
 }
 
@@ -77,25 +149,38 @@ async function pollStatus() {
     const resp = await fetch('/api/apps/status');
     const st = await resp.json();
     const badge = document.getElementById('jobBadge');
+    const bar = document.getElementById('jobProgressBar');
     const log = document.getElementById('jobLog');
-    if (st.output) {
-      log.textContent = st.output;
-      log.scrollTop = log.scrollHeight;
-    }
+    const closeBtn = document.getElementById('btnCloseProgress');
+
     if (st.running) {
+      wasRunning = true;
+      progressModal.style.display = 'flex';
+      if (progressPct < 90) progressPct += 5;
+      bar.style.width = progressPct + '%';
       badge.className = 'badge badge-warning';
       badge.textContent = `Sedang ${st.action} ${st.app_id}...`;
-    } else {
+      if (st.output) {
+        log.textContent = st.output;
+        log.scrollTop = log.scrollHeight;
+      }
+    } else if (wasRunning) {
+      wasRunning = false;
       if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
-      if (st.app_id) {
-        if (st.success) {
-          badge.className = 'badge badge-success';
-          badge.textContent = `Selesai (${st.app_id})`;
-          setTimeout(() => location.reload(), 1500);
-        } else {
-          badge.className = 'badge badge-danger';
-          badge.textContent = `Gagal: ${st.error}`;
-        }
+      if (st.output) {
+        log.textContent = st.output;
+        log.scrollTop = log.scrollHeight;
+      }
+      bar.style.width = '100%';
+      closeBtn.style.display = 'inline-flex';
+      if (st.success) {
+        badge.className = 'badge badge-success';
+        badge.textContent = `Selesai (${st.app_id})`;
+        bar.style.background = 'var(--success)';
+      } else {
+        badge.className = 'badge badge-danger';
+        badge.textContent = `Gagal: ${st.error}`;
+        bar.style.background = 'var(--danger)';
       }
     }
   } catch (_) {}
@@ -107,7 +192,12 @@ function startPolling() {
   pollTimer = setInterval(pollStatus, 2000);
 }
 
+confirmModal.addEventListener('click', e => {
+  if (e.target === confirmModal) closeConfirmModal();
+});
+
 document.addEventListener('DOMContentLoaded', () => {
+  // Hanya cek jika ada job yang sedang berjalan (tidak me-reload jika sudah selesai sebelumnya)
   pollStatus();
 });
 </script>
