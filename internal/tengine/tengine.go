@@ -278,6 +278,144 @@ func (m *Manager) renderLocationBlock(site *store.Site) string {
 	return b.String()
 }
 
+// ConfigurePanelDomain sets up a Tengine reverse proxy for the panel itself so it can be accessed
+// via a domain name without a port (port 80/443), optionally issuing a Let's Encrypt SSL certificate.
+func (m *Manager) ConfigurePanelDomain(domain, email, listenAddr string, enableSSL bool) error {
+	domain = strings.TrimSpace(strings.ToLower(domain))
+	if domain == "" {
+		_ = os.Remove(filepath.Join(m.cfg.TengineSitesEn, "_panel.conf"))
+		_ = os.Remove(filepath.Join(m.cfg.TengineSitesDir, "_panel.conf"))
+		_ = m.Reload()
+		return nil
+	}
+	if err := ValidateDomain(domain); err != nil {
+		return err
+	}
+
+	port := "8443"
+	if idx := strings.LastIndex(listenAddr, ":"); idx != -1 && idx+1 < len(listenAddr) {
+		port = listenAddr[idx+1:]
+	}
+	upstream := "http://127.0.0.1:" + port
+
+	acmeRoot := filepath.Join(m.cfg.WebRootBase, "_panel_acme")
+	_ = os.MkdirAll(filepath.Join(acmeRoot, ".well-known", "acme-challenge"), 0o755)
+	_ = os.MkdirAll(m.cfg.TengineSitesDir, 0o755)
+	_ = os.MkdirAll(m.cfg.TengineSitesEn, 0o755)
+
+	confPath := filepath.Join(m.cfg.TengineSitesDir, "_panel.conf")
+	enPath := filepath.Join(m.cfg.TengineSitesEn, "_panel.conf")
+
+	httpConf := fmt.Sprintf(`# Managed by tengine-panel (Panel Domain)
+server {
+    listen 80;
+    listen [::]:80;
+    server_name %s;
+
+    location /.well-known/acme-challenge/ {
+        root %s;
+    }
+
+    location / {
+        proxy_pass %s;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+`, domain, acmeRoot, upstream)
+
+	if err := os.WriteFile(confPath, []byte(httpConf), 0o644); err != nil {
+		return err
+	}
+	_ = os.Remove(enPath)
+	if err := os.Symlink(confPath, enPath); err != nil {
+		_ = os.WriteFile(enPath, []byte(httpConf), 0o644)
+	}
+
+	if out, err := m.TestConfig(); err != nil {
+		_ = os.Remove(enPath)
+		_ = os.Remove(confPath)
+		return fmt.Errorf("konfigurasi Tengine gagal: %v (%s)", err, out)
+	}
+	if err := system.ControlService(m.resolveServiceName(), "reload"); err != nil {
+		return err
+	}
+
+	if !enableSSL {
+		return nil
+	}
+
+	if _, err := exec.LookPath(m.cfg.CertbotBin); err != nil {
+		return errors.New("certbot belum terpasang; pasang terlebih dahulu di menu Aplikasi")
+	}
+
+	args := []string{
+		"certonly", "--webroot", "-w", acmeRoot, "-d", domain,
+		"--non-interactive", "--agree-tos",
+	}
+	if strings.TrimSpace(email) != "" {
+		args = append(args, "-m", strings.TrimSpace(email))
+	} else {
+		args = append(args, "--register-unsafely-without-email")
+	}
+	if out, err := system.RunCommand(90*time.Second, m.cfg.CertbotBin, args...); err != nil {
+		return fmt.Errorf("certbot gagal menerbitkan SSL panel: %v (%s)", err, out)
+	}
+
+	httpsConf := fmt.Sprintf(`# Managed by tengine-panel (Panel Domain HTTPS)
+server {
+    listen 80;
+    listen [::]:80;
+    server_name %s;
+
+    location /.well-known/acme-challenge/ {
+        root %s;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name %s;
+
+    ssl_certificate /etc/letsencrypt/live/%s/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/%s/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers HIGH:!aNULL:!MD5;
+    ssl_prefer_server_ciphers on;
+
+    location / {
+        proxy_pass %s;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+`, domain, acmeRoot, domain, domain, domain, upstream)
+
+	if err := os.WriteFile(confPath, []byte(httpsConf), 0o644); err != nil {
+		return err
+	}
+	if out, err := m.TestConfig(); err != nil {
+		_ = os.WriteFile(confPath, []byte(httpConf), 0o644)
+		return fmt.Errorf("konfigurasi HTTPS panel tidak valid: %v (%s)", err, out)
+	}
+	return system.ControlService(m.resolveServiceName(), "reload")
+}
+
 func (m *Manager) createDefaultIndex(site *store.Site) {
 	idxHTML := filepath.Join(site.RootPath, "index.html")
 	idxPHP := filepath.Join(site.RootPath, "index.php")

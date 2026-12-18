@@ -10,7 +10,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/agus-salim/tengine-panel/internal/apps"
 	"github.com/agus-salim/tengine-panel/internal/auth"
 	"github.com/agus-salim/tengine-panel/internal/backup"
 	"github.com/agus-salim/tengine-panel/internal/config"
@@ -21,13 +23,16 @@ import (
 	"github.com/agus-salim/tengine-panel/internal/store"
 	"github.com/agus-salim/tengine-panel/internal/system"
 	"github.com/agus-salim/tengine-panel/internal/tengine"
+	"github.com/agus-salim/tengine-panel/internal/updater"
 	"github.com/agus-salim/tengine-panel/web"
 )
 
 type Server struct {
+	version string
 	cfg     *config.Config
 	store   *store.Store
 	auth    *auth.Manager
+	apps    *apps.Manager
 	tengine *tengine.Manager
 	ssl     *ssl.Manager
 	fm      *filemanager.Manager
@@ -36,7 +41,7 @@ type Server struct {
 	mux     *http.ServeMux
 }
 
-func New(cfg *config.Config, st *store.Store) (*Server, error) {
+func New(cfg *config.Config, st *store.Store, version string) (*Server, error) {
 	fm, err := filemanager.NewManager(cfg.FileManagerRoot)
 	if err != nil {
 		return nil, err
@@ -48,9 +53,11 @@ func New(cfg *config.Config, st *store.Store) (*Server, error) {
 	}
 
 	s := &Server{
+		version: version,
 		cfg:     cfg,
 		store:   st,
 		auth:    auth.NewManager(st),
+		apps:    apps.NewManager(),
 		tengine: tm,
 		ssl:     ssl.NewManager(cfg, st, tm),
 		fm:      fm,
@@ -87,6 +94,10 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/sites/save", s.auth.RequireAuth(s.handleSiteSave))
 	s.mux.HandleFunc("/sites/delete", s.auth.RequireAuth(s.handleSiteDelete))
 
+	s.mux.HandleFunc("/apps", s.auth.RequireAuth(s.handleApps))
+	s.mux.HandleFunc("/api/apps/action", s.auth.RequireAuth(s.apiAppsAction))
+	s.mux.HandleFunc("/api/apps/status", s.auth.RequireAuth(s.apiAppsStatus))
+
 	s.mux.HandleFunc("/php", s.auth.RequireAuth(s.handlePHP))
 	s.mux.HandleFunc("/php/limits", s.auth.RequireAuth(s.handlePHPLimits))
 
@@ -113,6 +124,9 @@ func (s *Server) routes() {
 
 	s.mux.HandleFunc("/settings", s.auth.RequireAuth(s.handleSettings))
 	s.mux.HandleFunc("/settings/password", s.auth.RequireAuth(s.handleChangePassword))
+	s.mux.HandleFunc("/settings/panel-domain", s.auth.RequireAuth(s.handlePanelDomain))
+	s.mux.HandleFunc("/api/panel/check-update", s.auth.RequireAuth(s.apiCheckUpdate))
+	s.mux.HandleFunc("/api/panel/update", s.auth.RequireAuth(s.apiSelfUpdate))
 
 	// JSON APIs
 	s.mux.HandleFunc("/api/service", s.auth.RequireAuth(s.apiServiceControl))
@@ -561,11 +575,103 @@ func (s *Server) handleBackupDelete(w http.ResponseWriter, r *http.Request) {
 
 // --- Settings & Audit ---
 
+func (s *Server) handleApps(w http.ResponseWriter, r *http.Request) {
+	data := s.baseData(r, "Aplikasi Server", "apps")
+	data["Apps"] = s.apps.ListApps()
+	s.render(w, "apps.html", data)
+}
+
+func (s *Server) apiAppsAction(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		AppID  string `json:"app_id"`
+		Action string `json:"action"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if err := s.apps.StartAction(req.AppID, req.Action); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	sess := s.auth.GetSession(r)
+	s.store.AddAuditLog(sess.Username, "app_"+req.Action, req.AppID, "ok", auth.ClientIP(r))
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) apiAppsStatus(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.apps.GetJobStatus())
+}
+
 func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	data := s.baseData(r, "Pengaturan & Log Audit", "settings")
 	logs, _ := s.store.ListAuditLogs(50)
+	panelDomain, _ := s.store.GetSetting("panel_domain")
+	panelEmail, _ := s.store.GetSetting("panel_email")
+	panelSSL, _ := s.store.GetSetting("panel_ssl")
 	data["AuditLogs"] = logs
+	data["PanelDomain"] = panelDomain
+	data["PanelEmail"] = panelEmail
+	data["PanelSSL"] = panelSSL == "1"
+	data["Version"] = s.version
 	s.render(w, "settings.html", data)
+}
+
+func (s *Server) handlePanelDomain(w http.ResponseWriter, r *http.Request) {
+	domain := strings.TrimSpace(strings.ToLower(r.FormValue("panel_domain")))
+	email := strings.TrimSpace(r.FormValue("panel_email"))
+	sslEnabled := r.FormValue("panel_ssl") == "1"
+
+	if err := s.tengine.ConfigurePanelDomain(domain, email, s.cfg.ListenAddr, sslEnabled); err != nil {
+		redirectMsg(w, r, "/settings", "error", err.Error())
+		return
+	}
+	_ = s.store.SetSetting("panel_domain", domain)
+	_ = s.store.SetSetting("panel_email", email)
+	if sslEnabled {
+		_ = s.store.SetSetting("panel_ssl", "1")
+	} else {
+		_ = s.store.SetSetting("panel_ssl", "0")
+	}
+	sess := s.auth.GetSession(r)
+	s.store.AddAuditLog(sess.Username, "panel_domain", domain, "ok", auth.ClientIP(r))
+	if domain == "" {
+		redirectMsg(w, r, "/settings", "flash", "Proxy domain panel dinonaktifkan.")
+		return
+	}
+	scheme := "http"
+	if sslEnabled {
+		scheme = "https"
+	}
+	redirectMsg(w, r, "/settings", "flash", fmt.Sprintf("Panel kini dapat diakses melalui %s://%s", scheme, domain))
+}
+
+func (s *Server) apiCheckUpdate(w http.ResponseWriter, r *http.Request) {
+	info, err := updater.CheckLatest(s.version)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, info)
+}
+
+func (s *Server) apiSelfUpdate(w http.ResponseWriter, r *http.Request) {
+	info, err := updater.SelfUpdate(s.version)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if !info.HasUpdate {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "Panel sudah versi terbaru v" + info.CurrentVersion})
+		return
+	}
+	sess := s.auth.GetSession(r)
+	s.store.AddAuditLog(sess.Username, "panel_update", "v"+info.LatestVersion, "ok", auth.ClientIP(r))
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "Berhasil update ke v" + info.LatestVersion + ". Me-restart service..."})
+	go func() {
+		time.Sleep(600 * time.Millisecond)
+		_, _ = system.RunCommand(10*time.Second, "systemctl", "restart", "tengine-panel")
+	}()
 }
 
 func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {

@@ -1,5 +1,48 @@
 {{template "header" .}}
 
+<div class="grid grid-cols-2 gap-6 mb-6">
+  <div class="card">
+    <h2 class="card-title">Alamat Domain &amp; SSL Panel (Tanpa Port)</h2>
+    <p class="text-xs text-muted mb-4">
+      Arahkan domain/subdomain (misal <code>panel.domainanda.com</code>) ke IP VPS ini, lalu simpan untuk mengakses panel via <strong>https://panel.domainanda.com</strong> tanpa port <code>:8443</code>.
+    </p>
+    <form method="POST" action="/settings/panel-domain" class="flex flex-col gap-3">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
+      <div>
+        <label class="label">Domain Panel (kosongkan untuk menonaktifkan)</label>
+        <input class="input" name="panel_domain" value="{{.PanelDomain}}" placeholder="panel.domainanda.com" />
+      </div>
+      <div>
+        <label class="label">Email SSL Let's Encrypt (opsional)</label>
+        <input class="input" type="email" name="panel_email" value="{{.PanelEmail}}" placeholder="admin@domainanda.com" />
+      </div>
+      <label class="flex items-center gap-2 text-sm">
+        <input type="checkbox" name="panel_ssl" value="1" {{if .PanelSSL}}checked{{end}} />
+        Aktifkan SSL Let's Encrypt &amp; Force HTTPS
+      </label>
+      <div>
+        <button type="submit" class="btn btn-primary">Simpan &amp; Terapkan Proxy Panel</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2 class="card-title">Pembaruan Panel (Self-Update)</h2>
+    <div class="text-sm mb-4">
+      Versi terpasang saat ini: <span class="badge badge-info font-mono">v{{.Version}}</span>
+    </div>
+    <div id="updateInfo" class="text-xs text-muted mb-4">Klik "Cek Pembaruan" untuk memeriksa rilis terbaru di GitHub.</div>
+    <div class="flex gap-2 mb-4">
+      <button type="button" class="btn btn-secondary btn-sm" onclick="checkPanelUpdate()">Cek Pembaruan</button>
+      <button type="button" id="btnDoUpdate" class="btn btn-primary btn-sm" style="display:none" onclick="runPanelUpdate()">Update Sekarang</button>
+    </div>
+    <div class="text-xs text-muted">
+      Atau perbarui melalui terminal VPS:<br />
+      <code>curl -fsSL https://raw.githubusercontent.com/agus-salim/tengine-panel/main/deploy/update.sh | sudo bash</code>
+    </div>
+  </div>
+</div>
+
 <div class="grid grid-cols-1 gap-6">
   <div class="card max-w-md">
     <h2 class="card-title">Ubah Password Admin Panel</h2>
@@ -47,5 +90,36 @@
     </div>
   </div>
 </div>
+
+<script>
+async function checkPanelUpdate() {
+  const el = document.getElementById('updateInfo');
+  const btn = document.getElementById('btnDoUpdate');
+  el.textContent = 'Memeriksa rilis terbaru...';
+  try {
+    const res = await apiPost('/api/panel/check-update', {});
+    if (res.has_update) {
+      el.innerHTML = `Tersedia versi baru: <strong style="color:#34d399">v${res.latest_version}</strong> (saat ini v${res.current_version}).`;
+      btn.style.display = 'inline-flex';
+    } else {
+      el.textContent = `Panel sudah menggunakan versi terbaru (v${res.current_version}).`;
+      btn.style.display = 'none';
+    }
+  } catch (e) {
+    el.textContent = 'Gagal memeriksa pembaruan: ' + e.message;
+  }
+}
+
+async function runPanelUpdate() {
+  if (!confirm('Unduh versi terbaru dan restart tengine-panel sekarang?')) return;
+  try {
+    const res = await apiPost('/api/panel/update', {});
+    showToast(res.message || 'Update berhasil! Me-restart panel...');
+    setTimeout(() => location.reload(), 3000);
+  } catch (e) {
+    showToast(e.message, true);
+  }
+}
+</script>
 
 {{template "footer" .}}

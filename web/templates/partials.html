@@ -14,27 +14,28 @@
       <span class="brand-badge">VPS</span>
     </div>
     <nav class="flex-1">
-      <a href="/" class="nav-link {{if eq .Active "dashboard"}}active{{end}}">Dashboard</a>
-      <a href="/sites" class="nav-link {{if eq .Active "sites"}}active{{end}}">Manajemen Situs</a>
-      <a href="/php" class="nav-link {{if eq .Active "php"}}active{{end}}">Multi PHP-FPM</a>
-      <a href="/databases" class="nav-link {{if eq .Active "databases"}}active{{end}}">Database</a>
-      <a href="/ssl" class="nav-link {{if eq .Active "ssl"}}active{{end}}">SSL Let's Encrypt</a>
-      <a href="/files" class="nav-link {{if eq .Active "files"}}active{{end}}">File Manager</a>
-      <a href="/backups" class="nav-link {{if eq .Active "backups"}}active{{end}}">Backup &amp; GDrive</a>
-      <a href="/settings" class="nav-link {{if eq .Active "settings"}}active{{end}}">Pengaturan &amp; Audit</a>
+      <a href="/" class="nav-link {{if eq .Active "dashboard"}}active{{end}}"><i data-lucide="layout-dashboard"></i> Dashboard</a>
+      <a href="/sites" class="nav-link {{if eq .Active "sites"}}active{{end}}"><i data-lucide="globe"></i> Manajemen Situs</a>
+      <a href="/apps" class="nav-link {{if eq .Active "apps"}}active{{end}}"><i data-lucide="package"></i> Aplikasi</a>
+      <a href="/php" class="nav-link {{if eq .Active "php"}}active{{end}}"><i data-lucide="cpu"></i> Multi PHP-FPM</a>
+      <a href="/databases" class="nav-link {{if eq .Active "databases"}}active{{end}}"><i data-lucide="database"></i> Database</a>
+      <a href="/ssl" class="nav-link {{if eq .Active "ssl"}}active{{end}}"><i data-lucide="shield-check"></i> SSL Let's Encrypt</a>
+      <a href="/files" class="nav-link {{if eq .Active "files"}}active{{end}}"><i data-lucide="folder"></i> File Manager</a>
+      <a href="/backups" class="nav-link {{if eq .Active "backups"}}active{{end}}"><i data-lucide="hard-drive"></i> Backup &amp; GDrive</a>
+      <a href="/settings" class="nav-link {{if eq .Active "settings"}}active{{end}}"><i data-lucide="settings"></i> Pengaturan &amp; Audit</a>
     </nav>
     <div class="text-xs text-muted p-4">
       <div>Login: <strong style="color:#fff">{{.Username}}</strong></div>
       <form method="POST" action="/logout" class="mt-2">
         <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
-        <button type="submit" class="btn btn-secondary btn-sm w-full">Keluar</button>
+        <button type="submit" class="btn btn-secondary btn-sm w-full"><i data-lucide="log-out" data-size="14"></i> Keluar</button>
       </form>
     </div>
   </aside>
   <div class="flex-1 flex flex-col">
     <header class="topbar">
       <div class="flex items-center gap-3">
-        <button class="btn btn-secondary btn-sm" onclick="toggleSidebar()" style="display:none" id="menuBtn">Menu</button>
+        <button class="btn btn-secondary btn-sm" onclick="toggleSidebar()" style="display:none" id="menuBtn"><i data-lucide="menu"></i></button>
         <h1 class="text-lg font-bold" style="margin:0">{{.Title}}</h1>
       </div>
       <div class="text-xs text-muted">Debian / Ubuntu &bull; Tengine Web Server</div>
@@ -48,6 +49,7 @@
     </main>
   </div>
 </div>
+<script src="/assets/js/lucide-icons.js"></script>
 <script src="/assets/js/app.js"></script>
 </body>
 </html>

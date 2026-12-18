@@ -1,0 +1,115 @@
+{{template "header" .}}
+
+<div class="card mb-6">
+  <div class="flex items-center justify-between mb-4">
+    <div>
+      <h2 class="card-title" style="margin:0">Katalog Aplikasi Server (Debian &amp; Ubuntu)</h2>
+      <div class="text-xs text-muted">Pasang atau hapus Web Server, Database, Multi-PHP, dan Certbot langsung dari panel.</div>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Aplikasi</th>
+          <th>Kategori</th>
+          <th>Status</th>
+          <th>Versi Terpasang</th>
+          <th class="text-right">Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Apps}}
+        <tr>
+          <td>
+            <div class="font-semibold">{{.Name}}</div>
+            <div class="text-xs text-muted">{{.Description}}</div>
+          </td>
+          <td><span class="badge badge-info">{{.Category}}</span></td>
+          <td>
+            {{if .Installed}}
+              <span class="badge badge-success">Terpasang</span>
+            {{else}}
+              <span class="badge badge-warning">Belum Terpasang</span>
+            {{end}}
+          </td>
+          <td class="font-mono text-xs">{{if .Version}}{{.Version}}{{else}}-{{end}}</td>
+          <td class="text-right">
+            {{if .Installed}}
+              <button class="btn btn-danger btn-sm" onclick="runAppAction('{{.ID}}','remove')">Hapus</button>
+            {{else}}
+              <button class="btn btn-primary btn-sm" onclick="runAppAction('{{.ID}}','install')">Pasang</button>
+            {{end}}
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <div class="flex items-center justify-between mb-2">
+    <h2 class="card-title" style="margin:0">Log Proses Instalasi</h2>
+    <span id="jobBadge" class="badge badge-info">Idle</span>
+  </div>
+  <pre id="jobLog" class="log-box">Siap memasang aplikasi...</pre>
+</div>
+
+<script>
+let pollTimer = null;
+
+async function runAppAction(appId, action) {
+  const label = action === 'install' ? 'memasang' : 'menghapus';
+  if (!confirm(`Yakin ingin ${label} ${appId}?`)) return;
+  try {
+    await apiPost('/api/apps/action', { app_id: appId, action });
+    showToast(`Proses ${label} ${appId} dimulai...`);
+    startPolling();
+  } catch (e) {
+    showToast(e.message, true);
+  }
+}
+
+async function pollStatus() {
+  try {
+    const resp = await fetch('/api/apps/status');
+    const st = await resp.json();
+    const badge = document.getElementById('jobBadge');
+    const log = document.getElementById('jobLog');
+    if (st.output) {
+      log.textContent = st.output;
+      log.scrollTop = log.scrollHeight;
+    }
+    if (st.running) {
+      badge.className = 'badge badge-warning';
+      badge.textContent = `Sedang ${st.action} ${st.app_id}...`;
+    } else {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      if (st.app_id) {
+        if (st.success) {
+          badge.className = 'badge badge-success';
+          badge.textContent = `Selesai (${st.app_id})`;
+          setTimeout(() => location.reload(), 1500);
+        } else {
+          badge.className = 'badge badge-danger';
+          badge.textContent = `Gagal: ${st.error}`;
+        }
+      }
+    }
+  } catch (_) {}
+}
+
+function startPolling() {
+  if (pollTimer) clearInterval(pollTimer);
+  pollStatus();
+  pollTimer = setInterval(pollStatus, 2000);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  pollStatus();
+});
+</script>
+
+{{template "footer" .}}

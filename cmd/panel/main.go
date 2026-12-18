@@ -12,19 +12,33 @@ import (
 	"github.com/agus-salim/tengine-panel/internal/config"
 	"github.com/agus-salim/tengine-panel/internal/server"
 	"github.com/agus-salim/tengine-panel/internal/store"
+	"github.com/agus-salim/tengine-panel/internal/updater"
 )
 
-var version = "1.0.0"
+var version = "1.1.0"
 
 func main() {
 	cfgPath := flag.String("config", "/etc/tengine-panel/config.json", "Path to config JSON")
 	listenOverride := flag.String("listen", "", "Override listen address (e.g. 127.0.0.1:8443)")
 	resetAdminPass := flag.String("reset-password", "", "Reset password for 'admin' user and exit")
+	doUpdate := flag.Bool("update", false, "Update tengine-panel to the latest GitHub release and exit")
 	showVersion := flag.Bool("version", false, "Print version and exit")
 	flag.Parse()
 
 	if *showVersion {
 		fmt.Printf("tengine-panel v%s\n", version)
+		return
+	}
+	if *doUpdate {
+		info, err := updater.SelfUpdate(version)
+		if err != nil {
+			log.Fatalf("gagal update: %v", err)
+		}
+		if !info.HasUpdate {
+			fmt.Printf("Sudah menggunakan versi terbaru (v%s).\n", info.CurrentVersion)
+		} else {
+			fmt.Printf("Berhasil diperbarui dari v%s ke v%s. Silakan restart service: systemctl restart tengine-panel\n", info.CurrentVersion, info.LatestVersion)
+		}
 		return
 	}
 
@@ -42,7 +56,7 @@ func main() {
 	}
 	defer st.Close()
 
-	srv, err := server.New(cfg, st)
+	srv, err := server.New(cfg, st, version)
 	if err != nil {
 		log.Fatalf("gagal inisialisasi server: %v", err)
 	}

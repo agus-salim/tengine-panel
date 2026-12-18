@@ -1,0 +1,287 @@
+package apps
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+	"sync"
+	"time"
+)
+
+type AppInfo struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Category    string `json:"category"` // webserver, database, php, ssl
+	Description string `json:"description"`
+	Installed   bool   `json:"installed"`
+	Version     string `json:"version"`
+}
+
+type JobStatus struct {
+	Running bool   `json:"running"`
+	AppID   string `json:"app_id"`
+	Action  string `json:"action"`
+	Success bool   `json:"success"`
+	Error   string `json:"error"`
+	Output  string `json:"output"`
+}
+
+type Manager struct {
+	mu     sync.Mutex
+	status JobStatus
+	buf    bytes.Buffer
+}
+
+func NewManager() *Manager {
+	return &Manager{}
+}
+
+func (m *Manager) GetJobStatus() JobStatus {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	st := m.status
+	st.Output = m.buf.String()
+	return st
+}
+
+// ListApps detects installation status of supported server stack packages.
+func (m *Manager) ListApps() []AppInfo {
+	return []AppInfo{
+		detectBin("tengine", "Tengine Web Server", "webserver", "Fork Nginx dari Alibaba (compile dari sumber resmi 3.1.0 + systemd)", "tengine", "-v"),
+		detectBin("nginx", "Nginx Web Server", "webserver", "Alternatif web server ringan langsung dari repo apt Debian/Ubuntu", "nginx", "-v"),
+		detectBin("mariadb", "MariaDB Server", "database", "Database SQL kompatibel MySQL (port 3306)", "mariadbd", "--version"),
+		detectBin("postgresql", "PostgreSQL", "database", "Database relasional tingkat lanjut (port 5432)", "psql", "--version"),
+		detectBin("certbot", "Certbot (Let's Encrypt)", "ssl", "ACME client untuk menerbitkan dan memperbarui sertifikat SSL gratis", "certbot", "--version"),
+		detectPHP("8.1"),
+		detectPHP("8.2"),
+		detectPHP("8.3"),
+		detectPHP("8.4"),
+	}
+}
+
+func detectBin(id, name, cat, desc, bin, verFlag string) AppInfo {
+	info := AppInfo{ID: id, Name: name, Category: cat, Description: desc}
+	if _, err := exec.LookPath(bin); err == nil {
+		info.Installed = true
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		out, _ := exec.CommandContext(ctx, bin, verFlag).CombinedOutput()
+		line := strings.Split(strings.TrimSpace(string(out)), "\n")[0]
+		info.Version = line
+	}
+	return info
+}
+
+func detectPHP(ver string) AppInfo {
+	id := "php" + ver
+	info := AppInfo{
+		ID:          id,
+		Name:        "PHP " + ver + " FPM",
+		Category:    "php",
+		Description: "PHP-FPM + ekstensi umum (mysql, pgsql, curl, mbstring, xml, zip)",
+	}
+	bin := "php" + ver
+	if _, err := exec.LookPath(bin); err == nil {
+		info.Installed = true
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		out, _ := exec.CommandContext(ctx, bin, "-v").CombinedOutput()
+		info.Version = strings.Split(strings.TrimSpace(string(out)), "\n")[0]
+	}
+	return info
+}
+
+// StartAction runs install or remove asynchronously for an allowlisted app ID.
+func (m *Manager) StartAction(appID, action string) error {
+	script, err := buildScript(appID, action)
+	if err != nil {
+		return err
+	}
+
+	m.mu.Lock()
+	if m.status.Running {
+		m.mu.Unlock()
+		return errors.New("proses instalasi/hapus lain sedang berjalan, tunggu hingga selesai")
+	}
+	m.buf.Reset()
+	m.status = JobStatus{
+		Running: true,
+		AppID:   appID,
+		Action:  action,
+	}
+	m.mu.Unlock()
+
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
+		defer cancel()
+
+		cmd := exec.CommandContext(ctx, "bash", "-c", script)
+		cmd.Env = append(os.Environ(), "DEBIAN_FRONTEND=noninteractive")
+		w := &syncBuffer{m: m}
+		cmd.Stdout = w
+		cmd.Stderr = w
+
+		runErr := cmd.Run()
+		m.mu.Lock()
+		m.status.Running = false
+		if runErr != nil {
+			m.status.Success = false
+			m.status.Error = runErr.Error()
+		} else {
+			m.status.Success = true
+			m.status.Error = ""
+		}
+		m.mu.Unlock()
+	}()
+
+	return nil
+}
+
+type syncBuffer struct {
+	m *Manager
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.m.mu.Lock()
+	defer s.m.mu.Unlock()
+	return s.m.buf.Write(p)
+}
+
+func buildScript(appID, action string) (string, error) {
+	if action != "install" && action != "remove" {
+		return "", errors.New("aksi tidak valid")
+	}
+
+	if action == "remove" {
+		switch appID {
+		case "tengine":
+			return "systemctl disable --now tengine || true; rm -f /usr/sbin/tengine /usr/local/bin/tengine /etc/systemd/system/tengine.service; systemctl daemon-reload", nil
+		case "nginx":
+			return "apt-get remove -y nginx nginx-common && apt-get autoremove -y", nil
+		case "mariadb":
+			return "apt-get remove -y mariadb-server && apt-get autoremove -y", nil
+		case "postgresql":
+			return "apt-get remove -y postgresql postgresql-contrib && apt-get autoremove -y", nil
+		case "certbot":
+			return "apt-get remove -y certbot && apt-get autoremove -y", nil
+		case "php8.1", "php8.2", "php8.3", "php8.4":
+			return fmt.Sprintf("apt-get remove -y '%s*' && apt-get autoremove -y", appID), nil
+		default:
+			return "", errors.New("aplikasi tidak dikenal")
+		}
+	}
+
+	// Install scripts
+	switch appID {
+	case "tengine":
+		return tengineInstallScript, nil
+	case "nginx":
+		return "apt-get update && apt-get install -y nginx && mkdir -p /etc/tengine/sites-available /etc/tengine/sites-enabled /var/log/tengine && systemctl enable --now nginx", nil
+	case "mariadb":
+		return "apt-get update && apt-get install -y mariadb-server && systemctl enable --now mariadb", nil
+	case "postgresql":
+		return "apt-get update && apt-get install -y postgresql postgresql-contrib && systemctl enable --now postgresql", nil
+	case "certbot":
+		return "apt-get update && apt-get install -y certbot", nil
+	case "php8.1", "php8.2", "php8.3", "php8.4":
+		return phpInstallScript(appID), nil
+	default:
+		return "", errors.New("aplikasi tidak dikenal")
+	}
+}
+
+func phpInstallScript(phpID string) string {
+	return fmt.Sprintf(`set -e
+apt-get update
+apt-get install -y lsb-release ca-certificates apt-transport-https curl gnupg2
+. /etc/os-release
+if [ "$ID" = "debian" ]; then
+  if [ ! -f /etc/apt/sources.list.d/sury-php.list ]; then
+    curl -fsSL https://packages.sury.org/php/apt.gpg -o /etc/apt/trusted.gpg.d/php.gpg
+    echo "deb https://packages.sury.org/php/ $(lsb_release -sc) main" > /etc/apt/sources.list.d/sury-php.list
+    apt-get update
+  fi
+elif [ "$ID" = "ubuntu" ]; then
+  apt-get install -y software-properties-common
+  add-apt-repository -y ppa:ondrej/php || true
+  apt-get update
+fi
+apt-get install -y %[1]s-fpm %[1]s-cli %[1]s-common %[1]s-mysql %[1]s-pgsql %[1]s-curl %[1]s-mbstring %[1]s-xml %[1]s-zip
+systemctl enable --now %[1]s-fpm
+`, phpID)
+}
+
+const tengineInstallScript = `set -e
+apt-get update
+apt-get install -y build-essential libpcre2-dev zlib1g-dev libssl-dev curl tar
+
+TENGINE_VER="3.1.0"
+cd /tmp
+rm -rf "tengine-${TENGINE_VER}" "tengine-${TENGINE_VER}.tar.gz"
+curl -fsSL "https://tengine.taobao.org/download/tengine-${TENGINE_VER}.tar.gz" -o "tengine-${TENGINE_VER}.tar.gz"
+tar -xzf "tengine-${TENGINE_VER}.tar.gz"
+cd "tengine-${TENGINE_VER}"
+
+./configure \
+  --prefix=/etc/tengine \
+  --sbin-path=/usr/sbin/tengine \
+  --conf-path=/etc/tengine/nginx.conf \
+  --error-log-path=/var/log/tengine/error.log \
+  --http-log-path=/var/log/tengine/access.log \
+  --pid-path=/run/tengine.pid \
+  --lock-path=/run/tengine.lock \
+  --user=www-data \
+  --group=www-data \
+  --with-http_ssl_module \
+  --with-http_v2_module \
+  --with-http_realip_module \
+  --with-http_gzip_static_module \
+  --with-http_stub_status_module
+
+make -j"$(nproc)"
+make install
+
+mkdir -p /etc/tengine/sites-available /etc/tengine/sites-enabled /etc/tengine/snippets /var/log/tengine /var/www
+
+if [ ! -f /etc/tengine/snippets/fastcgi-php.conf ]; then
+  cat <<'EOF' > /etc/tengine/snippets/fastcgi-php.conf
+fastcgi_split_path_info ^(.+?\.php)(/.*)$;
+try_files $fastcgi_script_name =404;
+set $path_info $fastcgi_path_info;
+fastcgi_param PATH_INFO $path_info;
+fastcgi_index index.php;
+include fastcgi_params;
+EOF
+fi
+
+if ! grep -q "sites-enabled" /etc/tengine/nginx.conf; then
+  sed -i '/http {/a \    include /etc/tengine/sites-enabled/*.conf;' /etc/tengine/nginx.conf
+fi
+
+cat <<'EOF' > /etc/systemd/system/tengine.service
+[Unit]
+Description=Tengine Web Server
+After=network-online.target remote-fs.target nss-lookup.target
+Wants=network-online.target
+
+[Service]
+Type=forking
+PIDFile=/run/tengine.pid
+ExecStartPre=/usr/sbin/tengine -t
+ExecStart=/usr/sbin/tengine
+ExecReload=/bin/kill -s HUP $MAINPID
+ExecStop=/bin/kill -s QUIT $MAINPID
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+systemctl daemon-reload
+systemctl enable --now tengine
+rm -rf "/tmp/tengine-${TENGINE_VER}" "/tmp/tengine-${TENGINE_VER}.tar.gz"
+`
