@@ -167,7 +167,7 @@ func (m *Manager) CheckUpdates() []AppInfo {
 		case "mariadb":
 			list[i].LatestVersion, list[i].HasUpdate = checkAptUpdate("mariadb-server")
 		case "postgresql":
-			list[i].LatestVersion, list[i].HasUpdate = checkAptUpdate("postgresql")
+			list[i].LatestVersion, list[i].HasUpdate = checkAptUpdate(detectPostgresMajorPkg())
 		case "certbot":
 			list[i].LatestVersion, list[i].HasUpdate = checkAptUpdate("certbot")
 		case "php8.1", "php8.2", "php8.3", "php8.4":
@@ -194,6 +194,22 @@ func fetchGitHubLatestTag(repo string) string {
 		return strings.TrimSpace(parts[len(parts)-1])
 	}
 	return ""
+}
+
+func detectPostgresMajorPkg() string {
+	entries, err := os.ReadDir("/etc/postgresql")
+	if err == nil {
+		var latest string
+		for _, e := range entries {
+			if e.IsDir() {
+				latest = "postgresql-" + e.Name()
+			}
+		}
+		if latest != "" {
+			return latest
+		}
+	}
+	return "postgresql"
 }
 
 func checkAptUpdate(pkg string) (candidate string, hasUpdate bool) {
@@ -288,7 +304,8 @@ func buildScript(appID, action string) (string, error) {
 		case "mariadb":
 			return "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install --only-upgrade -y mariadb-server && systemctl restart mariadb", nil
 		case "postgresql":
-			return "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install --only-upgrade -y postgresql postgresql-contrib && systemctl restart postgresql", nil
+			pgPkg := detectPostgresMajorPkg()
+			return fmt.Sprintf("apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install --only-upgrade -y %s %s && systemctl restart postgresql", pgPkg, strings.Replace(pgPkg, "postgresql-", "postgresql-client-", 1)), nil
 		case "certbot":
 			return "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install --only-upgrade -y certbot", nil
 		case "php8.1", "php8.2", "php8.3", "php8.4":
