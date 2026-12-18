@@ -13,7 +13,7 @@
         <h1 class="text-xl font-bold" style="margin:0">Tengine Panel</h1>
         <p class="text-xs text-muted" style="margin:0.25rem 0 0">VPS &amp; Hosting Control Panel</p>
       </div>
-      <span class="brand-badge">v1.0</span>
+      <span class="brand-badge">v{{.Version}}</span>
     </div>
     {{if .Error}}<div class="alert alert-error">{{.Error}}</div>{{end}}
     <form method="POST" action="/login" class="flex flex-col gap-4">

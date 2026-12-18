@@ -152,6 +152,7 @@ func (s *Server) baseData(r *http.Request, title, active string) map[string]any 
 		"Active":    active,
 		"Username":  username,
 		"CSRFToken": csrf,
+		"Version":   s.version,
 		"Flash":     r.URL.Query().Get("flash"),
 		"Error":     r.URL.Query().Get("error"),
 	}
@@ -182,7 +183,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}
-		s.render(w, "login.html", map[string]any{"Error": ""})
+		s.render(w, "login.html", map[string]any{"Error": "", "Version": s.version})
 		return
 	}
 	if r.Method != http.MethodPost {
@@ -191,7 +192,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	_, err := s.auth.Login(w, r, r.FormValue("username"), r.FormValue("password"))
 	if err != nil {
-		s.render(w, "login.html", map[string]any{"Error": err.Error()})
+		s.render(w, "login.html", map[string]any{"Error": err.Error(), "Version": s.version})
 		return
 	}
 	http.Redirect(w, r, "/", http.StatusSeeOther)
