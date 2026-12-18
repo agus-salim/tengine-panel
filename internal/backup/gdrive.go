@@ -178,6 +178,42 @@ func TestDriveConnection(cfg GDriveConfig) ([]DriveFolder, error) {
 	return out.Files, nil
 }
 
+// CreateDriveFolder creates a folder in Google Drive and returns its ID & Name.
+func CreateDriveFolder(cfg GDriveConfig, name string) (*DriveFolder, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		name = "Tengine Panel Backups"
+	}
+	tok, err := getAccessToken(cfg)
+	if err != nil {
+		return nil, err
+	}
+	payload, _ := json.Marshal(map[string]any{
+		"name":     name,
+		"mimeType": "application/vnd.google-apps.folder",
+	})
+	req, _ := http.NewRequest(http.MethodPost, "https://www.googleapis.com/drive/v3/files?fields=id,name", bytes.NewReader(payload))
+	req.Header.Set("Authorization", "Bearer "+tok)
+	req.Header.Set("Content-Type", "application/json")
+
+	client := &http.Client{Timeout: 15 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("gagal membuat folder Drive (%d): %s", resp.StatusCode, string(body))
+	}
+	var f DriveFolder
+	if err := json.Unmarshal(body, &f); err != nil {
+		return nil, err
+	}
+	return &f, nil
+}
+
 // UploadToDrive uploads a local backup archive to Google Drive and returns the remote file ID.
 func UploadToDrive(cfg GDriveConfig, filePath string) (string, error) {
 	tok, err := getAccessToken(cfg)

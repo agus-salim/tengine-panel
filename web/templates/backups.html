@@ -77,9 +77,10 @@
 
       <div>
         <label class="label">Google Drive Folder ID (opsional)</label>
-        <div class="flex gap-2">
-          <input class="input" id="gd_folder_id" name="folder_id" value="{{.GDrive.FolderID}}" placeholder="Kosongkan untuk root Drive" />
+        <div class="flex gap-2" style="flex-wrap:wrap">
+          <input class="input" id="gd_folder_id" name="folder_id" value="{{.GDrive.FolderID}}" placeholder="Kosongkan untuk root Drive" style="flex:1;min-width:10rem" />
           <select id="gd_folder_picker" class="select" style="display:none;max-width:12rem" onchange="document.getElementById('gd_folder_id').value=this.value"></select>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="createGDriveFolder()"><i data-lucide="folder" data-size="14"></i> + Buat Folder</button>
         </div>
       </div>
 
@@ -195,6 +196,18 @@ async function generateDeviceCode() {
         showToast(err.message, true);
       }
     }, intervalMs);
+  } catch (e) {
+    showToast(e.message, true);
+  }
+}
+
+async function createGDriveFolder() {
+  try {
+    const res = await apiPost('/api/backups/gdrive/create-folder', { name: 'Tengine Panel Backups' });
+    if (res.folder && res.folder.id) {
+      document.getElementById('gd_folder_id').value = res.folder.id;
+    }
+    showToast(res.message || 'Folder berhasil dibuat!');
   } catch (e) {
     showToast(e.message, true);
   }

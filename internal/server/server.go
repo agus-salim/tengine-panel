@@ -149,6 +149,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/api/files/fix-permissions", s.auth.RequireAuth(s.apiFileFixPermissions))
 	s.mux.HandleFunc("/api/files/chmod", s.auth.RequireAuth(s.apiFileChmod))
 	s.mux.HandleFunc("/api/backups/gdrive/test", s.auth.RequireAuth(s.apiGDriveTest))
+	s.mux.HandleFunc("/api/backups/gdrive/create-folder", s.auth.RequireAuth(s.apiGDriveCreateFolder))
 	s.mux.HandleFunc("/api/backups/gdrive/device-code", s.auth.RequireAuth(s.apiGDriveDeviceCode))
 	s.mux.HandleFunc("/api/backups/gdrive/device-poll", s.auth.RequireAuth(s.apiGDriveDevicePoll))
 }
@@ -1057,6 +1058,30 @@ func (s *Server) apiGDriveTest(w http.ResponseWriter, r *http.Request) {
 		"ok":      true,
 		"message": fmt.Sprintf("Koneksi Google Drive sukses! Ditemukan %d folder.", len(folders)),
 		"folders": folders,
+	})
+}
+
+func (s *Server) apiGDriveCreateFolder(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name string `json:"name"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&req)
+	gCfg, err := s.backup.LoadGDriveConfig()
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	folder, err := backup.CreateDriveFolder(gCfg, req.Name)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	gCfg.FolderID = folder.ID
+	_ = s.backup.SaveGDriveConfig(gCfg)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":      true,
+		"folder":  folder,
+		"message": fmt.Sprintf("Folder \"%s\" berhasil dibuat & dipilih!", folder.Name),
 	})
 }
 
