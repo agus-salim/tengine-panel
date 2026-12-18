@@ -56,7 +56,6 @@ func (m *Manager) GetJobStatus() JobStatus {
 func (m *Manager) ListApps() []AppInfo {
 	return []AppInfo{
 		detectBin("tengine", "Tengine Web Server", "webserver", "Fork Nginx dari Alibaba (versi terbaru 3.2.1 + systemd)", "tengine", "-v"),
-		detectBin("nginx", "Nginx Web Server", "webserver", "Alternatif web server ringan langsung dari repo apt Debian/Ubuntu", "nginx", "-v"),
 		detectBin("mariadb", "MariaDB Server", "database", "Database SQL kompatibel MySQL (port 3306)", "mariadbd", "--version"),
 		detectBin("postgresql", "PostgreSQL", "database", "Database relasional tingkat lanjut (port 5432)", "psql", "--version"),
 		detectAdminer(),
@@ -165,8 +164,6 @@ func (m *Manager) CheckUpdates() []AppInfo {
 					list[i].HasUpdate = true
 				}
 			}
-		case "nginx":
-			list[i].LatestVersion, list[i].HasUpdate = checkAptUpdate("nginx")
 		case "mariadb":
 			list[i].LatestVersion, list[i].HasUpdate = checkAptUpdate("mariadb-server")
 		case "postgresql":
@@ -288,8 +285,6 @@ func buildScript(appID, action string) (string, error) {
 			return tengineInstallScript, nil
 		case "adminer":
 			return adminerInstallScript, nil
-		case "nginx":
-			return "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install --only-upgrade -y nginx && systemctl restart nginx", nil
 		case "mariadb":
 			return "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install --only-upgrade -y mariadb-server && systemctl restart mariadb", nil
 		case "postgresql":
@@ -307,8 +302,6 @@ func buildScript(appID, action string) (string, error) {
 		switch appID {
 		case "tengine":
 			return "systemctl disable --now tengine || true; rm -f /usr/sbin/tengine /usr/local/bin/tengine /etc/systemd/system/tengine.service; systemctl daemon-reload", nil
-		case "nginx":
-			return "apt-get remove -y nginx nginx-common && apt-get autoremove -y", nil
 		case "mariadb":
 			return "apt-get remove -y mariadb-server && apt-get autoremove -y", nil
 		case "postgresql":
@@ -328,8 +321,6 @@ func buildScript(appID, action string) (string, error) {
 	switch appID {
 	case "tengine":
 		return tengineInstallScript, nil
-	case "nginx":
-		return "apt-get update && apt-get install -y nginx && mkdir -p /etc/tengine/sites-available /etc/tengine/sites-enabled /var/log/tengine && systemctl enable --now nginx", nil
 	case "mariadb":
 		return "apt-get update && apt-get install -y mariadb-server && systemctl enable --now mariadb", nil
 	case "postgresql":
