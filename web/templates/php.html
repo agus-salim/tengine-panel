@@ -1,7 +1,8 @@
 {{template "header" .}}
 
-<div class="grid grid-cols-2 gap-6">
+<div class="grid grid-cols-1 gap-6">
   {{range .PHPVersions}}
+  {{$ver := .Version}}
   <div class="card">
     <div class="flex items-center justify-between mb-4">
       <div>
@@ -18,33 +19,90 @@
       </div>
     </div>
 
-    <form method="POST" action="/php/limits" class="grid grid-cols-2 gap-3">
-      <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}" />
-      <input type="hidden" name="version" value="{{.Version}}" />
+    <div class="grid grid-cols-2 gap-6">
       <div>
-        <label class="label">memory_limit</label>
-        <input class="input" name="memory_limit" value="{{index .Limits "memory_limit"}}" />
+        <h3 class="text-sm font-semibold mb-3">Pengaturan Limit PHP (php.ini)</h3>
+        <form method="POST" action="/php/limits" class="grid grid-cols-2 gap-3">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}" />
+          <input type="hidden" name="version" value="{{.Version}}" />
+          <div>
+            <label class="label">memory_limit</label>
+            <input class="input" name="memory_limit" value="{{index .Limits "memory_limit"}}" />
+          </div>
+          <div>
+            <label class="label">upload_max_filesize</label>
+            <input class="input" name="upload_max_filesize" value="{{index .Limits "upload_max_filesize"}}" />
+          </div>
+          <div>
+            <label class="label">post_max_size</label>
+            <input class="input" name="post_max_size" value="{{index .Limits "post_max_size"}}" />
+          </div>
+          <div>
+            <label class="label">max_execution_time</label>
+            <input class="input" name="max_execution_time" value="{{index .Limits "max_execution_time"}}" />
+          </div>
+          <div style="grid-column: span 2">
+            <button type="submit" class="btn btn-primary btn-sm">Simpan Limit &amp; Restart PHP {{.Version}}</button>
+          </div>
+        </form>
+
+        <h3 class="text-sm font-semibold mt-4 mb-2">Pasang Ekstensi Kustom</h3>
+        <form method="POST" action="/php/install-ext" class="flex gap-2" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Memasang...'">
+          <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}" />
+          <input type="hidden" name="version" value="{{.Version}}" />
+          <input class="input" name="extension" placeholder="contoh: imagick, redis, apcu" required />
+          <button type="submit" class="btn btn-secondary btn-sm">Pasang</button>
+        </form>
       </div>
+
       <div>
-        <label class="label">upload_max_filesize</label>
-        <input class="input" name="upload_max_filesize" value="{{index .Limits "upload_max_filesize"}}" />
+        <h3 class="text-sm font-semibold mb-3">Ekstensi PHP {{.Version}}</h3>
+        <div class="table-wrap" style="max-height:22rem;overflow-y:auto">
+          <table>
+            <thead>
+              <tr>
+                <th>Ekstensi</th>
+                <th>Status</th>
+                <th class="text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {{range .Extensions}}
+              <tr>
+                <td>
+                  <div class="font-semibold text-sm">{{.Label}}</div>
+                  <div class="text-xs text-muted">{{.Description}}</div>
+                </td>
+                <td>
+                  {{if .Installed}}
+                    <span class="badge badge-success">Terpasang</span>
+                  {{else}}
+                    <span class="badge badge-warning">Belum</span>
+                  {{end}}
+                </td>
+                <td class="text-right">
+                  {{if not .Installed}}
+                  <form method="POST" action="/php/install-ext" style="display:inline" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Memasang...'">
+                    <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}" />
+                    <input type="hidden" name="version" value="{{$ver}}" />
+                    <input type="hidden" name="extension" value="{{.Name}}" />
+                    <button type="submit" class="btn btn-primary btn-sm">Pasang</button>
+                  </form>
+                  {{else}}
+                  <span class="text-xs text-muted">-</span>
+                  {{end}}
+                </td>
+              </tr>
+              {{end}}
+            </tbody>
+          </table>
+        </div>
       </div>
-      <div>
-        <label class="label">post_max_size</label>
-        <input class="input" name="post_max_size" value="{{index .Limits "post_max_size"}}" />
-      </div>
-      <div>
-        <label class="label">max_execution_time</label>
-        <input class="input" name="max_execution_time" value="{{index .Limits "max_execution_time"}}" />
-      </div>
-      <div style="grid-column: span 2">
-        <button type="submit" class="btn btn-primary btn-sm">Simpan Limit &amp; Restart PHP {{.Version}}</button>
-      </div>
-    </form>
+    </div>
   </div>
   {{else}}
-  <div class="card" style="grid-column: span 2">
-    <p class="text-muted">Tidak ada PHP-FPM terdeteksi di <code>/etc/php/*/fpm</code>. Pasang terlebih dahulu di Debian/Ubuntu (misal: <code>apt install php8.3-fpm</code>).</p>
+  <div class="card">
+    <p class="text-muted">Tidak ada PHP-FPM terdeteksi di <code>/etc/php/*/fpm</code>. Pasang terlebih dahulu melalui menu <a href="/apps">Aplikasi</a>.</p>
   </div>
   {{end}}
 </div>

@@ -103,6 +103,7 @@ func (s *Server) routes() {
 
 	s.mux.HandleFunc("/php", s.auth.RequireAuth(s.handlePHP))
 	s.mux.HandleFunc("/php/limits", s.auth.RequireAuth(s.handlePHPLimits))
+	s.mux.HandleFunc("/php/install-ext", s.auth.RequireAuth(s.handlePHPInstallExt))
 
 	s.mux.HandleFunc("/databases", s.auth.RequireAuth(s.handleDatabases))
 	s.mux.HandleFunc("/databases/create", s.auth.RequireAuth(s.handleDatabaseCreate))
@@ -320,9 +321,25 @@ func (s *Server) handleSiteDelete(w http.ResponseWriter, r *http.Request) {
 // --- PHP ---
 
 func (s *Server) handlePHP(w http.ResponseWriter, r *http.Request) {
-	data := s.baseData(r, "Multi PHP-FPM", "php")
+	data := s.baseData(r, "Manajemen PHP", "php")
 	data["PHPVersions"] = php.DetectVersions()
 	s.render(w, "php.html", data)
+}
+
+func (s *Server) handlePHPInstallExt(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Redirect(w, r, "/php", http.StatusSeeOther)
+		return
+	}
+	ver := r.FormValue("version")
+	ext := r.FormValue("extension")
+	if _, err := php.InstallExtension(ver, ext); err != nil {
+		redirectMsg(w, r, "/php", "error", err.Error())
+		return
+	}
+	sess := s.auth.GetSession(r)
+	s.store.AddAuditLog(sess.Username, "php_install_ext", "php"+ver+"-"+ext, "ok", auth.ClientIP(r))
+	redirectMsg(w, r, "/php", "flash", "Ekstensi "+ext+" berhasil dipasang untuk PHP "+ver+".")
 }
 
 func (s *Server) handlePHPLimits(w http.ResponseWriter, r *http.Request) {
