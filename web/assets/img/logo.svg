@@ -1,14 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
   <defs>
-    <linearGradient id="boltGrad" x1="24" y1="22" x2="38" y2="56" gradientUnits="userSpaceOnUse">
+    <linearGradient id="boltGrad" x1="38" y1="36" x2="60" y2="80" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#34d399"/>
-      <stop offset="100%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#10b981"/>
     </linearGradient>
   </defs>
-  <rect width="64" height="64" rx="14" fill="#06110e"/>
-  <rect x="1" y="1" width="62" height="62" rx="13" stroke="#1b3b31" stroke-width="2"/>
-  <!-- Geometric T crossbar -->
-  <polygon points="12,13 52,13 47,22 36,22 25,29 27,22 17,22" fill="#ffffff"/>
-  <!-- Emerald lightning-bolt stem -->
-  <polygon points="35,24 23,39 31,39 27,54 41,35 33,35" fill="url(#boltGrad)"/>
+  <rect width="100" height="100" rx="18" fill="#06110e"/>
+  <!-- Sleek geometric T crossbar with diagonal cut -->
+  <polygon points="21,24 79,24 73.5,33 56,33 42.2,40.8 44,33 26.5,33" fill="#ffffff"/>
+  <!-- Crisp emerald lightning-bolt stem -->
+  <polygon points="54.2,36.5 38.2,57.8 48.2,57.8 44.5,79.8 62.8,49.2 50.8,49.2" fill="url(#boltGrad)"/>
 </svg>
