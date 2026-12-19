@@ -96,6 +96,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/sites", s.auth.RequireAuth(s.handleSites))
 	s.mux.HandleFunc("/sites/save", s.auth.RequireAuth(s.handleSiteSave))
 	s.mux.HandleFunc("/sites/delete", s.auth.RequireAuth(s.handleSiteDelete))
+	s.mux.HandleFunc("/sites/purge-cache", s.auth.RequireAuth(s.handleSitePurgeCache))
 
 	s.mux.HandleFunc("/apps", s.auth.RequireAuth(s.handleApps))
 	s.mux.HandleFunc("/api/apps/action", s.auth.RequireAuth(s.apiAppsAction))
@@ -326,9 +327,10 @@ func (s *Server) handleSiteSave(w http.ResponseWriter, r *http.Request) {
 		SiteType:    r.FormValue("site_type"),
 		PHPVersion:  r.FormValue("php_version"),
 		ProxyPass:   strings.TrimSpace(r.FormValue("proxy_pass")),
-		RewriteMode: r.FormValue("rewrite_mode"),
-		CustomRules: r.FormValue("custom_rules"),
-		Enabled:     r.FormValue("enabled") == "1",
+		RewriteMode:  r.FormValue("rewrite_mode"),
+		CustomRules:  r.FormValue("custom_rules"),
+		FastCGICache: r.FormValue("fastcgi_cache") == "1",
+		Enabled:      r.FormValue("enabled") == "1",
 	}
 	if existing != nil {
 		site.SSLEnabled = existing.SSLEnabled
@@ -356,6 +358,18 @@ func (s *Server) handleSiteDelete(w http.ResponseWriter, r *http.Request) {
 	sess := s.auth.GetSession(r)
 	s.store.AddAuditLog(sess.Username, "site_delete", domain, "ok", auth.ClientIP(r))
 	redirectMsg(w, r, "/sites", "flash", "Situs "+domain+" dihapus dari Tengine.")
+}
+
+func (s *Server) handleSitePurgeCache(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Redirect(w, r, "/sites", http.StatusSeeOther)
+		return
+	}
+	if err := s.tengine.PurgeFastCGICache(); err != nil {
+		redirectMsg(w, r, "/sites", "error", err.Error())
+		return
+	}
+	redirectMsg(w, r, "/sites", "flash", "FastCGI Cache Tengine berhasil dibersihkan.")
 }
 
 // --- PHP ---

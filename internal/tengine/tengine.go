@@ -92,6 +92,11 @@ func (m *Manager) CreateOrUpdateSite(site *store.Site) error {
 	if err := os.MkdirAll(m.cfg.TengineSitesEn, 0o755); err != nil {
 		return fmt.Errorf("gagal membuat sites-enabled: %w", err)
 	}
+	if site.FastCGICache {
+		if err := m.EnsureFastCGICacheZone(); err != nil {
+			return fmt.Errorf("gagal menyiapkan zona FastCGI Cache: %w", err)
+		}
+	}
 
 	confPath := filepath.Join(m.cfg.TengineSitesDir, site.Domain+".conf")
 	enPath := filepath.Join(m.cfg.TengineSitesEn, site.Domain+".conf")
@@ -266,13 +271,27 @@ func (m *Manager) renderLocationBlock(site *store.Site) string {
 
 	if site.SiteType == "php" && site.PHPVersion != "" {
 		sock := fmt.Sprintf("/run/php/php%s-fpm.sock", site.PHPVersion)
+		cacheDirectives := ""
+		if site.FastCGICache {
+			cacheDirectives = `
+        set $skip_cache 0;
+        if ($request_method = POST) { set $skip_cache 1; }
+        if ($query_string != "") { set $skip_cache 1; }
+        if ($request_uri ~* "/(wp-admin|admin|login|logout|api)/") { set $skip_cache 1; }
+        if ($http_cookie ~* "wordpress_logged_in_|wp-postpass_|PHPSESSID|laravel_session") { set $skip_cache 1; }
+        fastcgi_cache TENGINE_PHP_CACHE;
+        fastcgi_cache_valid 200 301 302 60m;
+        fastcgi_cache_bypass $skip_cache;
+        fastcgi_no_cache $skip_cache;
+        add_header X-FastCGI-Cache $upstream_cache_status;`
+		}
 		b.WriteString(fmt.Sprintf(`
     location ~ \.php$ {
         include snippets/fastcgi-php.conf;
         fastcgi_pass unix:%s;
-        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;%s
     }
-`, sock))
+`, sock, cacheDirectives))
 	}
 
 	if strings.TrimSpace(site.CustomRules) != "" {
@@ -453,4 +472,52 @@ func readFileIfExists(path string) ([]byte, bool) {
 		return nil, false
 	}
 	return b, true
+}
+
+const fastCGICacheDir = "/var/cache/tengine/fastcgi"
+
+// EnsureFastCGICacheZone creates the cache directory and ensures fastcgi_cache_path is included in Tengine's http block.
+func (m *Manager) EnsureFastCGICacheZone() error {
+	if err := os.MkdirAll(fastCGICacheDir, 0o755); err != nil {
+		return err
+	}
+	_, _ = system.RunCommand(5*time.Second, "chown", "-R", "www-data:www-data", "/var/cache/tengine")
+
+	snippetPath := "/etc/tengine/snippets/fastcgi_cache_zone.conf"
+	_ = os.MkdirAll(filepath.Dir(snippetPath), 0o755)
+	zoneConf := fmt.Sprintf("fastcgi_cache_path %s levels=1:2 keys_zone=TENGINE_PHP_CACHE:100m inactive=60m use_temp_path=off;\nfastcgi_cache_key \"$scheme$request_method$host$request_uri\";\n", fastCGICacheDir)
+	if err := os.WriteFile(snippetPath, []byte(zoneConf), 0o644); err != nil {
+		return err
+	}
+
+	for _, mainConf := range []string{"/etc/tengine/tengine.conf", "/etc/tengine/nginx.conf"} {
+		data, err := os.ReadFile(mainConf)
+		if err != nil {
+			continue
+		}
+		text := string(data)
+		if strings.Contains(text, "fastcgi_cache_zone.conf") || strings.Contains(text, "TENGINE_PHP_CACHE") {
+			continue
+		}
+		updated := strings.Replace(text, "http {", "http {\n    include /etc/tengine/snippets/fastcgi_cache_zone.conf;", 1)
+		if updated != text {
+			_ = os.WriteFile(mainConf, []byte(updated), 0o644)
+		}
+	}
+	return nil
+}
+
+// PurgeFastCGICache clears all cached FastCGI files from disk.
+func (m *Manager) PurgeFastCGICache() error {
+	entries, err := os.ReadDir(fastCGICacheDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	for _, e := range entries {
+		_ = os.RemoveAll(filepath.Join(fastCGICacheDir, e.Name()))
+	}
+	return nil
 }
