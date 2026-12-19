@@ -6,9 +6,15 @@
       <h2 class="card-title" style="margin:0">Daftar Situs Terkelola</h2>
       <div class="text-xs text-muted">Kelola domain, PHP-FPM, rewrite rules, dan konfigurasi virtual host Tengine.</div>
     </div>
-    <button type="button" class="btn btn-primary" onclick="openAddSiteModal()">
-      <i data-lucide="plus"></i> Tambah Situs
-    </button>
+    <div class="flex items-center gap-2" style="flex-wrap:wrap">
+      <form method="POST" action="/sites/purge-cache" style="display:inline">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
+        <button type="submit" class="btn btn-secondary btn-sm" title="Bersihkan seluruh FastCGI Cache"><i data-lucide="refresh-cw" data-size="14"></i> Purge Cache</button>
+      </form>
+      <button type="button" class="btn btn-primary" onclick="openAddSiteModal()">
+        <i data-lucide="plus"></i> Tambah Situs
+      </button>
+    </div>
   </div>
 
   <div class="table-wrap">
@@ -36,6 +42,7 @@
           <td>
             <span class="badge badge-info">{{.SiteType}}</span>
             {{if .PHPVersion}}<span class="badge badge-secondary">PHP {{.PHPVersion}}</span>{{end}}
+            {{if .FastCGICache}}<span class="badge badge-success">FastCGI Cache</span>{{end}}
           </td>
           <td class="font-mono text-xs">{{.RootPath}}</td>
           <td>
@@ -68,6 +75,7 @@
                       data-proxy-pass="{{.ProxyPass}}"
                       data-root-path="{{.RootPath}}"
                       data-custom-rules="{{.CustomRules}}"
+                      data-fastcgi-cache="{{.FastCGICache}}"
                       data-enabled="{{.Enabled}}"
                       onclick="openEditSiteModal(this)">
                 <i data-lucide="pencil" data-size="14"></i>
@@ -156,10 +164,15 @@
         <label class="label">Custom Rules Tengine / Nginx (opsional, pengganti .htaccess)</label>
         <textarea class="textarea font-mono text-xs" id="f_custom_rules" name="custom_rules" rows="6" placeholder="# Contoh:&#10;location ^~ /config/ { deny all; }"></textarea>
       </div>
-      <div class="flex items-center justify-between" style="grid-column: span 2;padding-top:0.5rem">
-        <label class="flex items-center gap-2 text-sm">
-          <input type="checkbox" id="f_enabled" name="enabled" value="1" checked /> Aktifkan Situs
-        </label>
+      <div class="flex items-center justify-between" style="grid-column: span 2;padding-top:0.5rem;flex-wrap:wrap;gap:0.75rem">
+        <div class="flex items-center gap-4" style="flex-wrap:wrap">
+          <label class="flex items-center gap-2 text-sm">
+            <input type="checkbox" id="f_enabled" name="enabled" value="1" checked /> Aktifkan Situs
+          </label>
+          <label class="flex items-center gap-2 text-sm">
+            <input type="checkbox" id="f_fastcgi_cache" name="fastcgi_cache" value="1" /> Aktifkan FastCGI Cache (PHP)
+          </label>
+        </div>
         <div class="flex gap-2">
           <button type="button" class="btn btn-secondary" onclick="closeSiteModal()">Batal</button>
           <button type="submit" class="btn btn-primary">Simpan &amp; Terapkan</button>
@@ -231,6 +244,7 @@ function openAddSiteModal() {
   document.getElementById('f_proxy_pass').value = '';
   document.getElementById('f_root_path').value = '';
   document.getElementById('f_custom_rules').value = '';
+  document.getElementById('f_fastcgi_cache').checked = false;
   document.getElementById('f_enabled').checked = true;
   siteModal.style.display = 'flex';
 }
@@ -249,6 +263,7 @@ function openEditSiteModal(btn) {
   handleSiteTypeChange();
   document.getElementById('f_root_path').value = d.rootPath || '';
   document.getElementById('f_custom_rules').value = d.customRules || '';
+  document.getElementById('f_fastcgi_cache').checked = (d.fastcgiCache === 'true');
   document.getElementById('f_enabled').checked = (d.enabled === 'true');
   siteModal.style.display = 'flex';
 }
