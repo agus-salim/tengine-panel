@@ -136,6 +136,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/settings", s.auth.RequireAuth(s.handleSettings))
 	s.mux.HandleFunc("/settings/password", s.auth.RequireAuth(s.handleChangePassword))
 	s.mux.HandleFunc("/settings/timezone", s.auth.RequireAuth(s.handleSettingsTimezone))
+	s.mux.HandleFunc("/settings/client-max-body-size", s.auth.RequireAuth(s.handleSettingsClientMaxBodySize))
 	s.mux.HandleFunc("/settings/panel-domain", s.auth.RequireAuth(s.handlePanelDomain))
 	s.mux.HandleFunc("/api/panel/check-update", s.auth.RequireAuth(s.apiCheckUpdate))
 	s.mux.HandleFunc("/api/panel/update", s.auth.RequireAuth(s.apiSelfUpdate))
@@ -858,6 +859,7 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	data["PanelEmail"] = panelEmail
 	data["PanelSSL"] = panelSSL == "1"
 	data["Timezone"] = tz
+	data["ClientMaxBodySize"] = s.tengine.GetClientMaxBodySize()
 	data["NowTime"] = time.Now().Format("2006-01-02 15:04:05 MST")
 	data["Version"] = s.version
 	s.render(w, "settings.html", data)
@@ -877,6 +879,22 @@ func (s *Server) handleSettingsTimezone(w http.ResponseWriter, r *http.Request) 
 	sess := s.auth.GetSession(r)
 	s.store.AddAuditLog(sess.Username, "timezone", tz, "ok", auth.ClientIP(r))
 	redirectMsg(w, r, "/settings", "flash", "Zona waktu berhasil diubah ke "+tz+" ("+time.Now().Format("15:04:05 MST")+").")
+}
+
+func (s *Server) handleSettingsClientMaxBodySize(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Redirect(w, r, "/settings", http.StatusSeeOther)
+		return
+	}
+	val := strings.TrimSpace(r.FormValue("client_max_body_size"))
+	if err := s.tengine.SetClientMaxBodySize(val); err != nil {
+		redirectMsg(w, r, "/settings", "error", err.Error())
+		return
+	}
+	applied := s.tengine.GetClientMaxBodySize()
+	sess := s.auth.GetSession(r)
+	s.store.AddAuditLog(sess.Username, "client_max_body_size", applied, "ok", auth.ClientIP(r))
+	redirectMsg(w, r, "/settings", "flash", fmt.Sprintf("Batas ukuran upload (client_max_body_size) berhasil diubah ke %s dan Tengine telah di-reload.", applied))
 }
 
 func (s *Server) handlePanelDomain(w http.ResponseWriter, r *http.Request) {

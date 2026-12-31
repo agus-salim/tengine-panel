@@ -82,6 +82,35 @@
   </div>
 </div>
 
+<div class="grid grid-cols-1 gap-6 mb-6">
+  <div class="card">
+    <h2 class="card-title">Batas Ukuran Upload HTTP Tengine (<code>client_max_body_size</code>)</h2>
+    <p class="text-xs text-muted mb-3">
+      Mengatur batas maksimal ukuran request/upload HTTP untuk konfigurasi global Tengine dan semua situs yang dikelola (contoh: <code>128M</code>, <code>512M</code>, <code>1G</code>, <code>10G</code>, atau <code>0</code> untuk tanpa batas).
+    </p>
+    <form method="POST" action="/settings/client-max-body-size" class="flex flex-col gap-3">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}" />
+      <div class="flex flex-wrap items-end gap-3">
+        <div style="min-width:220px;flex:1;max-width:320px;">
+          <label class="label">Ukuran Maksimal (<code>client_max_body_size</code>)</label>
+          <input class="input font-mono" id="clientMaxBodySizeInput" name="client_max_body_size" value="{{.ClientMaxBodySize}}" placeholder="128M" required />
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('clientMaxBodySizeInput').value='128M'">128M</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('clientMaxBodySizeInput').value='512M'">512M</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('clientMaxBodySizeInput').value='1G'">1G</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('clientMaxBodySizeInput').value='5G'">5G</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('clientMaxBodySizeInput').value='10G'">10G</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('clientMaxBodySizeInput').value='0'">0 (Unlimited)</button>
+        </div>
+      </div>
+      <div>
+        <button type="submit" class="btn btn-primary">Simpan &amp; Terapkan ke Tengine</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <div class="grid grid-cols-1 gap-6">
 
   <div class="card">

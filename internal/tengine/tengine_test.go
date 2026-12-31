@@ -41,4 +41,32 @@ func TestRenderVHostSSLRedirect(t *testing.T) {
 	if !strings.Contains(out, "fastcgi_pass unix:/run/php/php8.3-fpm.sock;") {
 		t.Fatal("expected PHP 8.3 FPM socket")
 	}
+	if !strings.Contains(out, "client_max_body_size 128M;") {
+		t.Fatal("expected default client_max_body_size 128M")
+	}
+}
+
+func TestValidateClientMaxBodySize(t *testing.T) {
+	valid := map[string]string{
+		"128m": "128M",
+		"512M": "512M",
+		"1g":   "1G",
+		"10G":  "10G",
+		"0":    "0",
+		"1024": "1024",
+	}
+	for in, want := range valid {
+		got, err := ValidateClientMaxBodySize(in)
+		if err != nil {
+			t.Errorf("expected valid %q, got err %v", in, err)
+		} else if got != want {
+			t.Errorf("ValidateClientMaxBodySize(%q) = %q, want %q", in, got, want)
+		}
+	}
+	invalid := []string{"", "-10M", "abc", "128MB", "10G; rm -rf /"}
+	for _, in := range invalid {
+		if _, err := ValidateClientMaxBodySize(in); err == nil {
+			t.Errorf("expected invalid %q to fail", in)
+		}
+	}
 }

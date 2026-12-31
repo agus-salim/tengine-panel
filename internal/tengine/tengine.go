@@ -165,6 +165,7 @@ func (m *Manager) RenderVHost(site *store.Site) string {
 	errorLog := filepath.Join(m.cfg.TengineLogDir, site.Domain+".error.log")
 
 	locationBlock := m.renderLocationBlock(site)
+	maxBodySize := m.GetClientMaxBodySize()
 
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf("# Managed by tengine-panel (%s)\n", site.Domain))
@@ -185,14 +186,14 @@ func (m *Manager) RenderVHost(site *store.Site) string {
     server_name %s;
     root %s;
     index index.php index.html index.htm;
-    client_max_body_size 128M;
+    client_max_body_size %s;
 
     access_log %s;
     error_log %s;
 
 %s
 }
-`, serverNames, site.RootPath, accessLog, errorLog, locationBlock))
+`, serverNames, site.RootPath, maxBodySize, accessLog, errorLog, locationBlock))
 	}
 
 	if site.SSLEnabled {
@@ -206,7 +207,7 @@ server {
     server_name %s;
     root %s;
     index index.php index.html index.htm;
-    client_max_body_size 128M;
+    client_max_body_size %s;
 
     ssl_certificate %s;
     ssl_certificate_key %s;
@@ -219,7 +220,7 @@ server {
 
 %s
 }
-`, serverNames, site.RootPath, certPath, keyPath, accessLog, errorLog, locationBlock))
+`, serverNames, site.RootPath, maxBodySize, certPath, keyPath, accessLog, errorLog, locationBlock))
 	}
 
 	return b.String()
@@ -534,9 +535,11 @@ func (m *Manager) PurgeFastCGICache() error {
 }
 
 var (
-	validExpires   = map[string]bool{"7d": true, "30d": true, "90d": true, "365d": true}
-	workerValueRe  = regexp.MustCompile(`^(auto|[1-9][0-9]?)$`)
-	workerLineRe   = regexp.MustCompile(`(?m)^worker_processes\s+[^;]+;`)
+	validExpires             = map[string]bool{"7d": true, "30d": true, "90d": true, "365d": true}
+	workerValueRe            = regexp.MustCompile(`^(auto|[1-9][0-9]?)$`)
+	workerLineRe             = regexp.MustCompile(`(?m)^worker_processes\s+[^;]+;`)
+	clientMaxBodySizeValueRe = regexp.MustCompile(`^(0|[1-9][0-9]*[kKmMgG]?)$`)
+	clientMaxBodySizeLineRe  = regexp.MustCompile(`(?m)^(\s*)client_max_body_size\s+[^;]+;`)
 )
 
 // GetWorkerProcesses reads the current worker_processes directive from Tengine's main config.
@@ -581,6 +584,120 @@ func (m *Manager) SetWorkerProcesses(val string) error {
 		if err := os.WriteFile(mainConf, []byte(updated), 0o644); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// ValidateClientMaxBodySize validates and normalizes a client_max_body_size value (e.g. 128M, 1G, 0).
+func ValidateClientMaxBodySize(val string) (string, error) {
+	val = strings.TrimSpace(val)
+	if val == "" {
+		return "", errors.New("nilai client_max_body_size tidak boleh kosong")
+	}
+	if !clientMaxBodySizeValueRe.MatchString(val) {
+		return "", fmt.Errorf("format client_max_body_size tidak valid (contoh: 128M, 512M, 1G, 10G, atau 0): %q", val)
+	}
+	return strings.ToUpper(val), nil
+}
+
+// GetClientMaxBodySize returns the configured global client_max_body_size (default 128M).
+func (m *Manager) GetClientMaxBodySize() string {
+	if m.store != nil {
+		if val, err := m.store.GetSetting("client_max_body_size"); err == nil && strings.TrimSpace(val) != "" {
+			if norm, err := ValidateClientMaxBodySize(val); err == nil {
+				return norm
+			}
+		}
+	}
+	for _, mainConf := range []string{"/etc/tengine/tengine.conf", "/etc/tengine/nginx.conf"} {
+		data, err := os.ReadFile(mainConf)
+		if err != nil {
+			continue
+		}
+		if match := clientMaxBodySizeLineRe.FindString(string(data)); match != "" {
+			fields := strings.Fields(strings.TrimSuffix(strings.TrimSpace(match), ";"))
+			if len(fields) == 2 {
+				if norm, err := ValidateClientMaxBodySize(fields[1]); err == nil {
+					return norm
+				}
+			}
+		}
+	}
+	return "128M"
+}
+
+// SetClientMaxBodySize updates global client_max_body_size in main config, store, and managed vhosts, then reloads Tengine.
+func (m *Manager) SetClientMaxBodySize(val string) error {
+	norm, err := ValidateClientMaxBodySize(val)
+	if err != nil {
+		return err
+	}
+
+	type fileBackup struct {
+		path    string
+		content []byte
+	}
+	var backups []fileBackup
+	restoreFiles := func() {
+		for _, b := range backups {
+			_ = os.WriteFile(b.path, b.content, 0o644)
+		}
+	}
+
+	for _, mainConf := range []string{"/etc/tengine/tengine.conf", "/etc/tengine/nginx.conf"} {
+		data, err := os.ReadFile(mainConf)
+		if err != nil {
+			continue
+		}
+		backups = append(backups, fileBackup{path: mainConf, content: data})
+		text := string(data)
+		var updated string
+		if clientMaxBodySizeLineRe.MatchString(text) {
+			updated = clientMaxBodySizeLineRe.ReplaceAllString(text, fmt.Sprintf("${1}client_max_body_size %s;", norm))
+		} else if strings.Contains(text, "http {") {
+			updated = strings.Replace(text, "http {", fmt.Sprintf("http {\n    client_max_body_size %s;", norm), 1)
+		} else {
+			updated = text
+		}
+		if err := os.WriteFile(mainConf, []byte(updated), 0o644); err != nil {
+			restoreFiles()
+			return err
+		}
+	}
+
+	var prevSetting string
+	if m.store != nil {
+		prevSetting, _ = m.store.GetSetting("client_max_body_size")
+		if err := m.store.SetSetting("client_max_body_size", norm); err != nil {
+			restoreFiles()
+			return err
+		}
+
+		sites, err := m.store.ListSites()
+		if err == nil {
+			for i := range sites {
+				confPath := filepath.Join(m.cfg.TengineSitesDir, sites[i].Domain+".conf")
+				prevConf, hadPrev := readFileIfExists(confPath)
+				if !hadPrev {
+					continue
+				}
+				backups = append(backups, fileBackup{path: confPath, content: prevConf})
+				vhost := m.RenderVHost(&sites[i])
+				if err := os.WriteFile(confPath, []byte(vhost), 0o644); err != nil {
+					restoreFiles()
+					_ = m.store.SetSetting("client_max_body_size", prevSetting)
+					return err
+				}
+			}
+		}
+	}
+
+	if err := m.Reload(); err != nil {
+		restoreFiles()
+		if m.store != nil {
+			_ = m.store.SetSetting("client_max_body_size", prevSetting)
+		}
+		return err
 	}
 	return nil
 }
