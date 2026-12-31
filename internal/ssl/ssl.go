@@ -79,10 +79,13 @@ func (m *Manager) Issue(domain, email string, forceHTTPS bool) (string, error) {
 		return "", fmt.Errorf("situs %s tidak ditemukan di panel: %w", domain, err)
 	}
 
-	// Ensure .well-known/acme-challenge is accessible
+	// Ensure .well-known/acme-challenge is accessible and vhost has ACME location (critical for reverse proxy sites)
 	acmeDir := filepath.Join(site.RootPath, ".well-known", "acme-challenge")
 	if err := os.MkdirAll(acmeDir, 0o755); err != nil {
 		return "", err
+	}
+	if err := m.tengine.CreateOrUpdateSite(site); err != nil {
+		return "", fmt.Errorf("gagal menyiapkan vhost untuk verifikasi SSL: %w", err)
 	}
 
 	args := []string{

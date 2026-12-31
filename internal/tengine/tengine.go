@@ -175,10 +175,18 @@ func (m *Manager) RenderVHost(site *store.Site) string {
     listen 80;
     listen [::]:80;
     server_name %s;
-    return 301 https://$host$request_uri;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root %s;
+        default_type "text/plain";
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
 }
 
-`, serverNames))
+`, serverNames, site.RootPath))
 	} else {
 		b.WriteString(fmt.Sprintf(`server {
     listen 80;
@@ -230,7 +238,12 @@ func (m *Manager) renderLocationBlock(site *store.Site) string {
 	var b strings.Builder
 
 	if site.SiteType == "proxy" && site.ProxyPass != "" {
-		b.WriteString(fmt.Sprintf(`    location / {
+		b.WriteString(fmt.Sprintf(`    location ^~ /.well-known/acme-challenge/ {
+        root %s;
+        default_type "text/plain";
+    }
+
+    location / {
         proxy_pass %s;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
@@ -240,7 +253,13 @@ func (m *Manager) renderLocationBlock(site *store.Site) string {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
-`, site.ProxyPass))
+`, site.RootPath, site.ProxyPass))
+		if strings.TrimSpace(site.CustomRules) != "" {
+			b.WriteString("\n    # Custom rules\n")
+			for _, line := range strings.Split(site.CustomRules, "\n") {
+				b.WriteString("    " + line + "\n")
+			}
+		}
 		return b.String()
 	}
 

@@ -44,6 +44,26 @@ func TestRenderVHostSSLRedirect(t *testing.T) {
 	if !strings.Contains(out, "client_max_body_size 128M;") {
 		t.Fatal("expected default client_max_body_size 128M")
 	}
+	if !strings.Contains(out, "location ^~ /.well-known/acme-challenge/") {
+		t.Fatal("expected acme-challenge location in ForceHTTPS redirect block")
+	}
+}
+
+func TestRenderVHostProxyACME(t *testing.T) {
+	m := NewManager(config.DefaultConfig(), nil)
+	out := m.RenderVHost(&store.Site{
+		Domain:    "cloud.example.com",
+		RootPath:  "/var/www/cloud.example.com/public",
+		SiteType:  "proxy",
+		ProxyPass: "http://127.0.0.1:8086",
+		Enabled:   true,
+	})
+	if !strings.Contains(out, "location ^~ /.well-known/acme-challenge/") {
+		t.Fatal("expected acme-challenge location on proxy site")
+	}
+	if !strings.Contains(out, "proxy_pass http://127.0.0.1:8086;") {
+		t.Fatal("expected proxy_pass directive")
+	}
 }
 
 func TestValidateClientMaxBodySize(t *testing.T) {
