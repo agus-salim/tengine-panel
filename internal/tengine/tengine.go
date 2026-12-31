@@ -283,7 +283,8 @@ func (m *Manager) renderLocationBlock(site *store.Site) string {
         fastcgi_cache_valid 200 301 302 60m;
         fastcgi_cache_bypass $skip_cache;
         fastcgi_no_cache $skip_cache;
-        add_header X-FastCGI-Cache $upstream_cache_status;`
+        add_header X-FastCGI-Cache $upstream_cache_status;
+        add_header X-Cache-Status $upstream_cache_status;`
 		}
 		b.WriteString(fmt.Sprintf(`
     location ~ \.php$ {
