@@ -36,9 +36,10 @@ type Site struct {
 	SSLEnabled  bool      `json:"ssl_enabled"`
 	ForceHTTPS  bool      `json:"force_https"`
 	RewriteMode string    `json:"rewrite_mode"` // default, laravel, wordpress, spa, custom
-	CustomRules  string    `json:"custom_rules"`
-	FastCGICache bool      `json:"fastcgi_cache"`
-	Enabled      bool      `json:"enabled"`
+	CustomRules   string    `json:"custom_rules"`
+	FastCGICache  bool      `json:"fastcgi_cache"`
+	ExpiresHeader string    `json:"expires_header"`
+	Enabled       bool      `json:"enabled"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 }
@@ -123,6 +124,7 @@ CREATE TABLE IF NOT EXISTS sites (
 	rewrite_mode TEXT NOT NULL DEFAULT 'default',
 	custom_rules TEXT NOT NULL DEFAULT '',
 	fastcgi_cache INTEGER NOT NULL DEFAULT 0,
+	expires_header TEXT NOT NULL DEFAULT '',
 	enabled INTEGER NOT NULL DEFAULT 1,
 	created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -172,6 +174,7 @@ CREATE TABLE IF NOT EXISTS site_databases (
 	}
 	_, _ = s.db.Exec(`ALTER TABLE site_databases ADD COLUMN db_pass TEXT NOT NULL DEFAULT ''`)
 	_, _ = s.db.Exec(`ALTER TABLE sites ADD COLUMN fastcgi_cache INTEGER NOT NULL DEFAULT 0`)
+	_, _ = s.db.Exec(`ALTER TABLE sites ADD COLUMN expires_header TEXT NOT NULL DEFAULT ''`)
 	return nil
 }
 
@@ -216,7 +219,7 @@ func (s *Store) UpdateUserPassword(username, passwordHash string) error {
 func (s *Store) ListSites() ([]Site, error) {
 	rows, err := s.db.Query(`
 		SELECT id, domain, aliases, root_path, site_type, php_version, proxy_pass,
-		       ssl_enabled, force_https, rewrite_mode, custom_rules, fastcgi_cache, enabled, created_at, updated_at
+		       ssl_enabled, force_https, rewrite_mode, custom_rules, fastcgi_cache, expires_header, enabled, created_at, updated_at
 		FROM sites ORDER BY domain ASC`)
 	if err != nil {
 		return nil, err
@@ -229,7 +232,7 @@ func (s *Store) ListSites() ([]Site, error) {
 		var ssl, force, fc, en int
 		if err := rows.Scan(
 			&st.ID, &st.Domain, &st.Aliases, &st.RootPath, &st.SiteType, &st.PHPVersion,
-			&st.ProxyPass, &ssl, &force, &st.RewriteMode, &st.CustomRules, &fc, &en,
+			&st.ProxyPass, &ssl, &force, &st.RewriteMode, &st.CustomRules, &fc, &st.ExpiresHeader, &en,
 			&st.CreatedAt, &st.UpdatedAt,
 		); err != nil {
 			return nil, err
@@ -248,11 +251,11 @@ func (s *Store) GetSiteByDomain(domain string) (*Site, error) {
 	var ssl, force, fc, en int
 	err := s.db.QueryRow(`
 		SELECT id, domain, aliases, root_path, site_type, php_version, proxy_pass,
-		       ssl_enabled, force_https, rewrite_mode, custom_rules, fastcgi_cache, enabled, created_at, updated_at
+		       ssl_enabled, force_https, rewrite_mode, custom_rules, fastcgi_cache, expires_header, enabled, created_at, updated_at
 		FROM sites WHERE domain = ?`, domain,
 	).Scan(
 		&st.ID, &st.Domain, &st.Aliases, &st.RootPath, &st.SiteType, &st.PHPVersion,
-		&st.ProxyPass, &ssl, &force, &st.RewriteMode, &st.CustomRules, &fc, &en,
+		&st.ProxyPass, &ssl, &force, &st.RewriteMode, &st.CustomRules, &fc, &st.ExpiresHeader, &en,
 		&st.CreatedAt, &st.UpdatedAt,
 	)
 	if err != nil {
@@ -281,8 +284,8 @@ func (s *Store) UpsertSite(st *Site) error {
 	}
 	_, err := s.db.Exec(`
 		INSERT INTO sites (domain, aliases, root_path, site_type, php_version, proxy_pass,
-		                   ssl_enabled, force_https, rewrite_mode, custom_rules, fastcgi_cache, enabled, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+		                   ssl_enabled, force_https, rewrite_mode, custom_rules, fastcgi_cache, expires_header, enabled, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
 		ON CONFLICT(domain) DO UPDATE SET
 			aliases = excluded.aliases,
 			root_path = excluded.root_path,
@@ -294,10 +297,11 @@ func (s *Store) UpsertSite(st *Site) error {
 			rewrite_mode = excluded.rewrite_mode,
 			custom_rules = excluded.custom_rules,
 			fastcgi_cache = excluded.fastcgi_cache,
+			expires_header = excluded.expires_header,
 			enabled = excluded.enabled,
 			updated_at = CURRENT_TIMESTAMP`,
 		st.Domain, st.Aliases, st.RootPath, st.SiteType, st.PHPVersion, st.ProxyPass,
-		ssl, force, st.RewriteMode, st.CustomRules, fc, en,
+		ssl, force, st.RewriteMode, st.CustomRules, fc, st.ExpiresHeader, en,
 	)
 	return err
 }

@@ -310,6 +310,7 @@ func (s *Server) handleSites(w http.ResponseWriter, r *http.Request) {
 	sites, _ := s.store.ListSites()
 	data["Sites"] = sites
 	data["PHPVersions"] = php.DetectVersions()
+	data["WorkerProcesses"] = s.tengine.GetWorkerProcesses()
 	s.render(w, "sites.html", data)
 }
 
@@ -327,10 +328,17 @@ func (s *Server) handleSiteSave(w http.ResponseWriter, r *http.Request) {
 		SiteType:    r.FormValue("site_type"),
 		PHPVersion:  r.FormValue("php_version"),
 		ProxyPass:   strings.TrimSpace(r.FormValue("proxy_pass")),
-		RewriteMode:  r.FormValue("rewrite_mode"),
-		CustomRules:  r.FormValue("custom_rules"),
-		FastCGICache: r.FormValue("fastcgi_cache") == "1",
-		Enabled:      r.FormValue("enabled") == "1",
+		RewriteMode:   r.FormValue("rewrite_mode"),
+		CustomRules:   r.FormValue("custom_rules"),
+		FastCGICache:  r.FormValue("fastcgi_cache") == "1",
+		ExpiresHeader: r.FormValue("expires_header"),
+		Enabled:       r.FormValue("enabled") == "1",
+	}
+	if workers := strings.TrimSpace(r.FormValue("worker_processes")); workers != "" {
+		if err := s.tengine.SetWorkerProcesses(workers); err != nil {
+			redirectMsg(w, r, "/sites", "error", err.Error())
+			return
+		}
 	}
 	if existing != nil {
 		site.SSLEnabled = existing.SSLEnabled

@@ -43,6 +43,7 @@
             <span class="badge badge-info">{{.SiteType}}</span>
             {{if .PHPVersion}}<span class="badge badge-secondary">PHP {{.PHPVersion}}</span>{{end}}
             {{if .FastCGICache}}<span class="badge badge-success">FastCGI Cache</span>{{end}}
+            {{if .ExpiresHeader}}<span class="badge badge-info">Expires {{.ExpiresHeader}}</span>{{end}}
           </td>
           <td class="font-mono text-xs">{{.RootPath}}</td>
           <td>
@@ -76,6 +77,7 @@
                       data-root-path="{{.RootPath}}"
                       data-custom-rules="{{.CustomRules}}"
                       data-fastcgi-cache="{{.FastCGICache}}"
+                      data-expires-header="{{.ExpiresHeader}}"
                       data-enabled="{{.Enabled}}"
                       onclick="openEditSiteModal(this)">
                 <i data-lucide="pencil" data-size="14"></i>
@@ -154,6 +156,27 @@
       <div>
         <label class="label">Proxy Pass URL (jika Reverse Proxy)</label>
         <input class="input" id="f_proxy_pass" name="proxy_pass" placeholder="http://127.0.0.1:3000" />
+      </div>
+      <div>
+        <label class="label">Expires Headers (Cache Aset Statis)</label>
+        <select class="select" id="f_expires_header" name="expires_header">
+          <option value="">Nonaktif (Default)</option>
+          <option value="7d">7 Hari (7d)</option>
+          <option value="30d">30 Hari (30d)</option>
+          <option value="90d">90 Hari (90d)</option>
+          <option value="365d">1 Tahun (365d)</option>
+        </select>
+      </div>
+      <div>
+        <label class="label">Jumlah Workers Tengine (Global)</label>
+        <select class="select" id="f_worker_processes" name="worker_processes">
+          <option value="auto" {{if eq .WorkerProcesses "auto"}}selected{{end}}>auto (Sesuai CPU Core)</option>
+          <option value="1" {{if eq .WorkerProcesses "1"}}selected{{end}}>1 Worker</option>
+          <option value="2" {{if eq .WorkerProcesses "2"}}selected{{end}}>2 Workers</option>
+          <option value="4" {{if eq .WorkerProcesses "4"}}selected{{end}}>4 Workers</option>
+          <option value="8" {{if eq .WorkerProcesses "8"}}selected{{end}}>8 Workers</option>
+          <option value="16" {{if eq .WorkerProcesses "16"}}selected{{end}}>16 Workers</option>
+        </select>
       </div>
       <div style="grid-column: span 2">
         <label class="label">Document Root (opsional)</label>
@@ -244,6 +267,7 @@ function openAddSiteModal() {
   document.getElementById('f_proxy_pass').value = '';
   document.getElementById('f_root_path').value = '';
   document.getElementById('f_custom_rules').value = '';
+  document.getElementById('f_expires_header').value = '';
   document.getElementById('f_fastcgi_cache').checked = false;
   document.getElementById('f_enabled').checked = true;
   siteModal.style.display = 'flex';
@@ -263,6 +287,7 @@ function openEditSiteModal(btn) {
   handleSiteTypeChange();
   document.getElementById('f_root_path').value = d.rootPath || '';
   document.getElementById('f_custom_rules').value = d.customRules || '';
+  document.getElementById('f_expires_header').value = d.expiresHeader || '';
   document.getElementById('f_fastcgi_cache').checked = (d.fastcgiCache === 'true');
   document.getElementById('f_enabled').checked = (d.enabled === 'true');
   siteModal.style.display = 'flex';

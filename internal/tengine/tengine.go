@@ -294,6 +294,16 @@ func (m *Manager) renderLocationBlock(site *store.Site) string {
 `, sock, cacheDirectives))
 	}
 
+	if validExpires[site.ExpiresHeader] {
+		b.WriteString(fmt.Sprintf(`
+    location ~* \.(jpg|jpeg|png|gif|ico|webp|svg|css|js|woff|woff2|ttf|eot)$ {
+        expires %s;
+        add_header Cache-Control "public, no-transform";
+        access_log off;
+    }
+`, site.ExpiresHeader))
+	}
+
 	if strings.TrimSpace(site.CustomRules) != "" {
 		b.WriteString("\n    # Custom rules\n")
 		for _, line := range strings.Split(site.CustomRules, "\n") {
@@ -518,6 +528,58 @@ func (m *Manager) PurgeFastCGICache() error {
 	}
 	for _, e := range entries {
 		_ = os.RemoveAll(filepath.Join(fastCGICacheDir, e.Name()))
+	}
+	return nil
+}
+
+var (
+	validExpires   = map[string]bool{"7d": true, "30d": true, "90d": true, "365d": true}
+	workerValueRe  = regexp.MustCompile(`^(auto|[1-9][0-9]?)$`)
+	workerLineRe   = regexp.MustCompile(`(?m)^worker_processes\s+[^;]+;`)
+)
+
+// GetWorkerProcesses reads the current worker_processes directive from Tengine's main config.
+func (m *Manager) GetWorkerProcesses() string {
+	for _, mainConf := range []string{"/etc/tengine/tengine.conf", "/etc/tengine/nginx.conf"} {
+		data, err := os.ReadFile(mainConf)
+		if err != nil {
+			continue
+		}
+		if match := workerLineRe.FindString(string(data)); match != "" {
+			fields := strings.Fields(strings.TrimSuffix(match, ";"))
+			if len(fields) == 2 {
+				return fields[1]
+			}
+		}
+	}
+	return "auto"
+}
+
+// SetWorkerProcesses updates the global worker_processes directive in Tengine's main config.
+func (m *Manager) SetWorkerProcesses(val string) error {
+	val = strings.TrimSpace(strings.ToLower(val))
+	if val == "" {
+		return nil
+	}
+	if !workerValueRe.MatchString(val) {
+		return fmt.Errorf("jumlah worker tidak valid (gunakan 'auto' atau angka 1-99): %q", val)
+	}
+	newLine := fmt.Sprintf("worker_processes %s;", val)
+	for _, mainConf := range []string{"/etc/tengine/tengine.conf", "/etc/tengine/nginx.conf"} {
+		data, err := os.ReadFile(mainConf)
+		if err != nil {
+			continue
+		}
+		text := string(data)
+		var updated string
+		if workerLineRe.MatchString(text) {
+			updated = workerLineRe.ReplaceAllString(text, newLine)
+		} else {
+			updated = newLine + "\n" + text
+		}
+		if err := os.WriteFile(mainConf, []byte(updated), 0o644); err != nil {
+			return err
+		}
 	}
 	return nil
 }
